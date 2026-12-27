@@ -1,0 +1,1981 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Doctor Strange AR — Theo dõi 2 bàn tay real-time 100+ FPS bằng MediaPipe, triệu hồi 1 hoặc 2 khiên Eldritch, Time Stone Xanh lá và Chắp tay Reset.">
+<title>Doctor Strange AR — 2 Tay 100+ FPS (Time Stone + Chắp tay Reset)</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#08060d;
+  --panel:rgba(12,10,18,0.88);
+  --panel-solid:rgba(12,10,18,0.96);
+  --border:rgba(255,190,90,0.28);
+  --accent:#ff9f1c;
+  --hot:#ff5a00;
+  --gold:#ffe27a;
+  --green:#38ef7d;
+  --green-dark:#00b84c;
+  --cyan:#7cf6ff;
+  --text:#fff7ea;
+  --muted:#ccb79c;
+  --ok:#4dff88;
+  --warn:#ffe27a;
+  --err:#ff4d6d;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{
+  width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font:13.5px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-user-select:none;user-select:none;
+}
+video{display:none}
+#c{
+  position:fixed;inset:0;width:100%;height:100%;display:block;
+  touch-action:none;z-index:1;cursor:grab;
+}
+#c.grabbing{cursor:grabbing}
+
+/* Top-Left Telemetry HUD (NO backdrop-filter for 100+ FPS) */
+#hud{
+  position:fixed;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));
+  z-index:20;display:flex;flex-direction:column;gap:5px;
+  padding:8px 12px;border-radius:14px;background:var(--panel);
+  border:1px solid var(--border);font-size:12px;pointer-events:none;
+  max-width:calc(100vw - 20px);
+}
+#hudTop{display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#6c667a;flex:none}
+.dot.ok{background:var(--ok)}
+.dot.warn{background:var(--warn)}
+.dot.err{background:var(--err)}
+#fpsTxt{color:var(--ok)}
+#fpsTxt.warn{color:var(--warn)}
+#fpsTxt.err{color:var(--err)}
+#aiTxt{color:var(--gold)}
+#delTxt{
+  padding:1px 6px;border-radius:999px;font-size:10px;font-weight:800;
+  background:rgba(255,159,28,0.18);border:1px solid rgba(255,190,90,0.38);color:var(--gold);
+}
+#hudHands{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+.hRow{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.hLbl{font-weight:700;color:#ffe6b5}
+.hLbl.open{color:var(--gold)}
+.hLbl.fist{color:#ff8052}
+.hLbl.pray{color:var(--cyan)}
+.pips{display:inline-flex;gap:3px}
+.pip{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,0.16)}
+.pip.on{background:var(--gold)}
+.colBadge{
+  padding:1px 6px;border-radius:999px;font-size:10px;font-weight:800;
+  background:rgba(255,159,28,0.22);border:1px solid rgba(255,226,122,0.5);color:var(--gold);
+}
+.colBadge.green{
+  background:rgba(56,239,125,0.22);border-color:rgba(56,239,125,0.65);color:#98ffbe;
+}
+
+/* Top-Center Status & Combo Pill (NO backdrop-filter) */
+#topCenter{
+  position:fixed;left:50%;transform:translateX(-50%);
+  top:max(10px,env(safe-area-inset-top));z-index:22;
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+  max-width:calc(100vw - 20px);pointer-events:none;
+}
+#statusPill{
+  padding:5px 14px;border-radius:999px;background:var(--panel);
+  border:1px solid var(--border);color:var(--gold);font-size:12px;font-weight:700;
+  text-align:center;max-width:100%;
+}
+#statusPill.green{border-color:rgba(56,239,125,0.65);color:#9affc0;background:rgba(6,24,14,0.9)}
+#statusPill.cyan{border-color:rgba(124,246,255,0.7);color:#c7fbff;background:rgba(6,22,28,0.92)}
+#comboPill{
+  display:flex;align-items:center;gap:4px;padding:4px 7px;border-radius:999px;
+  background:var(--panel);border:1px solid var(--border);
+  overflow-x:auto;max-width:100%;
+}
+.step{
+  position:relative;overflow:hidden;padding:3px 10px;border-radius:999px;
+  font-size:11.5px;font-weight:600;color:var(--muted);
+  border:1px solid transparent;white-space:nowrap;
+}
+.step.cur{color:#fff9dc;background:rgba(255,159,28,0.22);border-color:rgba(255,226,122,0.6)}
+.step.done{color:#b6ffd0;background:rgba(77,255,136,0.16);border-color:rgba(77,255,136,0.48)}
+.sBar{
+  position:absolute;left:0;bottom:0;height:2.5px;width:0%;
+  background:linear-gradient(90deg,var(--hot),var(--gold));pointer-events:none;
+}
+.arrow{color:rgba(255,190,90,0.45);font-size:11px;flex:none}
+
+#demoBanner{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;
+  padding:4px 10px;border-radius:999px;background:rgba(12,10,18,0.9);
+  border:1px solid rgba(255,190,90,0.36);color:#ffe9be;font-size:11px;pointer-events:auto;
+}
+#demoBanner button{
+  min-height:24px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:700;
+  border:1px solid rgba(255,190,90,0.35);background:rgba(255,159,28,0.16);color:#fff2d4;
+}
+#demoBanner button.pri{
+  background:linear-gradient(90deg,var(--hot),var(--accent));color:#1a0a00;border:0;
+}
+#demoBanner button.fist{
+  background:rgba(56,239,125,0.2);border-color:rgba(56,239,125,0.65);color:#9affc0;
+}
+#envWarn{
+  display:none;padding:6px 12px;border-radius:10px;background:rgba(55,34,6,0.94);
+  border:1px solid rgba(255,204,64,0.65);color:#ffeaa6;font-size:11.5px;text-align:center;
+  max-width:min(520px,calc(100vw - 24px));pointer-events:auto;
+}
+#camErr{
+  display:none;padding:6px 12px;border-radius:10px;background:rgba(60,12,22,0.94);
+  border:1px solid rgba(255,77,109,0.6);color:#ffd5dc;font-size:12px;text-align:center;
+  max-width:min(480px,calc(100vw - 24px));pointer-events:auto;
+}
+#toast{
+  display:none;padding:5px 12px;border-radius:10px;background:rgba(14,10,16,0.94);
+  border:1px solid rgba(255,190,90,0.4);color:#fff3d6;font-size:12px;text-align:center;
+  max-width:min(460px,calc(100vw - 24px));
+}
+
+/* Download Recording Button */
+#btnDl{
+  position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));
+  z-index:30;display:none;background:#198754;color:#fff;font-weight:700;
+  border:1px solid rgba(255,255,255,0.24);
+}
+
+/* Bottom Floating Toolbar (Single-line, horizontally scrollable on mobile) */
+#toolbar{
+  position:fixed;left:0;right:0;margin:0 auto;width:max-content;max-width:calc(100% - 14px);
+  bottom:max(10px,env(safe-area-inset-bottom));z-index:24;display:flex;align-items:center;
+  gap:4px;padding:5px;border-radius:999px;background:var(--panel);
+  border:1px solid var(--border);overflow-x:auto;flex-wrap:nowrap;
+}
+button{
+  font:inherit;font-size:12px;color:var(--text);background:transparent;border:0;
+  border-radius:999px;min-height:34px;padding:0 11px;cursor:pointer;white-space:nowrap;flex:none;
+}
+button:hover{background:rgba(255,190,90,0.16)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.sep{width:1px;height:20px;background:rgba(255,190,90,0.22);flex:none;margin:0 1px}
+#btnCam{background:linear-gradient(90deg,var(--hot),var(--accent));color:#1a0a00;font-weight:800}
+#btnCam.on{background:rgba(255,255,255,0.14);color:#ffe9be;border:1px solid rgba(255,190,90,0.4)}
+.chip{background:rgba(255,159,28,0.12);border:1px solid rgba(255,190,90,0.3);color:#ffe6b5;font-weight:600}
+.chip.on{background:rgba(255,210,70,0.26);border-color:var(--gold);color:#fff9dc}
+#btnColor{background:rgba(56,239,125,0.16);border:1px solid rgba(56,239,125,0.52);color:#a7ffc8;font-weight:700}
+#btnColor.gold{background:rgba(255,159,28,0.22);border-color:var(--gold);color:var(--gold)}
+.qbtn{background:rgba(255,255,255,0.07);border:1px solid rgba(255,190,90,0.18);color:#ffe6b5;font-weight:700}
+.qbtn.on{background:rgba(255,159,28,0.34);border-color:var(--gold);color:#fff}
+#btnPrayer.on{background:rgba(124,246,255,0.26);border-color:var(--cyan);color:#e4fdff}
+#btnRec{background:#d92b4b;color:#fff;font-weight:700}
+#btnRec.on{background:#fff;color:#d92b4b}
+
+/* Collapsible Settings Drawer (NO backdrop-filter) */
+#settings{
+  position:fixed;right:max(12px,env(safe-area-inset-right));
+  bottom:calc(max(10px,env(safe-area-inset-bottom)) + 52px);z-index:32;
+  width:min(330px,calc(100% - 24px));display:none;flex-direction:column;gap:9px;
+  padding:13px 15px;border-radius:16px;background:var(--panel-solid);
+  border:1px solid var(--border);max-height:70vh;overflow:auto;
+}
+#settings.open{display:flex}
+.sHead{
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid rgba(255,190,90,0.2);padding-bottom:6px;
+}
+.sHead b{color:var(--gold);font-size:13.5px}
+.sRow{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#ead9c2}
+.sRow input[type=range]{flex:1;max-width:118px;accent-color:var(--accent)}
+.sRow input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+.sRow select{
+  background:rgba(255,255,255,0.09);color:#fff;border:1px solid rgba(255,190,90,0.32);
+  border-radius:8px;padding:3px 7px;font-size:12px;outline:none;
+}
+.sVal{min-width:36px;text-align:right;color:var(--gold);font-weight:700;font-size:11px}
+.sHint{
+  font-size:11px;color:#b8a38a;line-height:1.42;
+  border-top:1px solid rgba(255,190,90,0.16);padding-top:7px;
+}
+.sHint b{color:#ffe6b5}
+
+@media (max-width:980px){
+  #topCenter{top:calc(max(10px,env(safe-area-inset-top)) + 58px)}
+}
+</style>
+</head>
+<body>
+
+<video id="v" playsinline muted autoplay></video>
+<canvas id="c"></canvas>
+
+<!-- Top-Left Telemetry HUD -->
+<div id="hud">
+  <div id="hudTop">
+    <span class="dot warn" id="stDot"></span>
+    <span id="fpsTxt">Render: -- FPS</span>
+    <span style="opacity:.4">|</span>
+    <span id="aiTxt">AI: 0 Hz</span>
+    <span id="delTxt">DEMO</span>
+  </div>
+  <div id="hudHands">
+    <span class="hRow">
+      Trái: <span class="hLbl open" id="lblL">NGỬA (5/5)</span>
+      <span class="pips" id="pipsL"><i class="pip on"></i><i class="pip on"></i><i class="pip on"></i><i class="pip on"></i><i class="pip on"></i></span>
+      <span class="colBadge" id="colL">Vàng</span>
+    </span>
+    <span style="opacity:.35">|</span>
+    <span class="hRow">
+      Phải: <span class="hLbl open" id="lblR">NGỬA (5/5)</span>
+      <span class="pips" id="pipsR"><i class="pip on"></i><i class="pip on"></i><i class="pip on"></i><i class="pip on"></i><i class="pip on"></i></span>
+      <span class="colBadge" id="colR">Vàng</span>
+    </span>
+  </div>
+</div>
+
+<!-- Top-Center Status & Combo Pill -->
+<div id="topCenter">
+  <div id="statusPill">✦ Chạm 1 lần + ngửa → 1 vòng giữa · Chạm 2 lần + ngửa → 2 vòng tay</div>
+  <div id="comboPill">
+    <div class="step cur" id="st1">Chạm ×1 → 1 vòng<div class="sBar" id="bar1"></div></div>
+    <span class="arrow">→</span>
+    <div class="step" id="st2">Chạm ×2 → 2 vòng<div class="sBar" id="bar2"></div></div>
+    <span class="arrow">→</span>
+    <div class="step" id="st3">Ngửa 2 tay<div class="sBar" id="bar3"></div></div>
+  </div>
+  <div id="demoBanner">
+    <span>Chế độ Demo — Kéo 2 bàn tay để thử</span>
+    <button id="demoPoseL">Trái: Ngửa</button>
+    <button id="demoPoseR">Phải: Ngửa</button>
+    <button class="pri" id="bannerCamBtn">Bật camera</button>
+  </div>
+  <div id="envWarn"></div>
+  <div id="camErr"></div>
+  <div id="toast"></div>
+</div>
+
+<button id="btnDl">Tải video (.webm)</button>
+
+<!-- Bottom Floating Toolbar -->
+<div id="toolbar">
+  <button id="btnCam">Bật camera</button>
+  <span class="sep"></span>
+  <button class="chip on" id="btnLayout" title="Phím L">2 vòng tay</button>
+  <button class="chip" id="btnMode" title="Phím M">Combo 3 bước</button>
+  <button id="btnColor" title="Phím G">Đổi màu (G)</button>
+  <span class="sep"></span>
+  <button class="qbtn" id="btnB1" title="Phím 1">Chạm 1</button>
+  <button class="qbtn" id="btnB2" title="Phím 2">Chạm 2</button>
+  <button class="qbtn" id="btnB3" title="Phím 3 / Space">Mở vòng</button>
+  <button class="qbtn" id="btnPrayer" title="Chắp 2 tay 350ms hoặc bấm R">Chắp tay Reset (R)</button>
+  <button class="qbtn" id="btnClose">Đóng</button>
+  <span class="sep"></span>
+  <button id="btnUpload">Dùng ảnh riêng</button>
+  <button id="btnProc" style="display:none">Vòng vẽ tay</button>
+  <button id="btnRec">Quay video</button>
+  <button id="btnSet">Cài đặt</button>
+</div>
+<input id="imgInput" type="file" accept="image/*" hidden>
+
+<!-- Collapsible Settings Drawer -->
+<div id="settings">
+  <div class="sHead"><b>Cài đặt hiệu năng &amp; Khiên</b><button id="btnSetX" style="min-height:24px;padding:0 8px">✕</button></div>
+  <div class="sRow"><span>Chế độ 100+ FPS (DPR 1.0, 512px)</span><input id="optPerf" type="checkbox" checked></div>
+  <div class="sRow">
+    <span>Độ phân giải AI</span>
+    <select id="optAiW">
+      <option value="320">320px (Siêu nhanh)</option>
+      <option value="480" selected>480px (Mặc định)</option>
+      <option value="640">640px (Nét)</option>
+      <option value="0">Gốc (Webcam)</option>
+    </select>
+  </div>
+  <div class="sRow">
+    <span>Kích thước vòng</span>
+    <input id="optScale" type="range" min="1.6" max="4.2" step="0.05" value="2.65">
+    <span class="sVal" id="valScale">2.65×</span>
+  </div>
+  <div class="sRow">
+    <span>Độ nhạy khoảng cách 2 tay</span>
+    <input id="optDistSens" type="range" min="0.7" max="1.6" step="0.05" value="1.0">
+    <span class="sVal" id="valDistSens">1.00×</span>
+  </div>
+  <div class="sRow">
+    <span>Tốc độ xoay</span>
+    <input id="optSpeed" type="range" min="0.3" max="2.5" step="0.1" value="1.0">
+    <span class="sVal" id="valSpeed">1.0×</span>
+  </div>
+  <div class="sRow">
+    <span>Mật độ tia lửa</span>
+    <input id="optSparks" type="range" min="0" max="360" step="20" value="240">
+    <span class="sVal" id="valSparks">240</span>
+  </div>
+  <div class="sRow">
+    <span>Độ mượt bám tay</span>
+    <input id="optSmooth" type="range" min="8" max="34" step="1" value="18">
+    <span class="sVal" id="valSmooth">18</span>
+  </div>
+  <div class="sRow">
+    <span>Thời gian chờ combo</span>
+    <select id="optTimeout">
+      <option value="3000">3 giây</option>
+      <option value="6000" selected>6 giây</option>
+      <option value="10000">10 giây</option>
+      <option value="0">Không giới hạn</option>
+    </select>
+  </div>
+  <div class="sRow"><span>Camera sau (điện thoại)</span><input id="optFlipCam" type="checkbox"></div>
+  <div class="sRow"><span>Hiện khung xương tay</span><input id="optSkel" type="checkbox"></div>
+  <div class="sRow"><span>Âm thanh hiệu ứng</span><input id="optSound" type="checkbox" checked></div>
+  <div class="sHint">
+    <b>Cử chỉ tay:</b> Chạm 2 nắm đấm <b>1 lần</b> rồi ngửa → <b>1 vòng giữa</b> (kéo 2 tay để chỉnh to nhỏ). Chạm <b>2 lần</b> rồi ngửa → <b>2 vòng tay</b>. Khi đang mở, <b>nắm tay &gt;120ms</b> để đổi Vàng ↔ <b>Xanh lá</b>. <b>Chắp 2 tay thẳng đứng (350ms)</b> để Reset.<br>
+    <b>Phím tắt:</b> <b>1/2/3</b> Chạm 1/Chạm 2/Mở vòng · <b>Space</b> mở/đóng · <b>G</b> đổi màu · <b>R</b> reset · <b>M</b> Combo/Mở thẳng · <b>L</b> 2 vòng/1 vòng · <b>S</b> xương tay.
+  </div>
+</div>
+
+<script type="module">
+/* ============================================================================
+   DOCTOR STRANGE AR — 2 TAY 100+ FPS (TIME STONE + CHẮP TAY RESET)
+   Standalone Single-File Export (index.html)
+   Decoupled Dual Loop:
+     - AI loop: video.requestVideoFrameCallback (or currentTime gate) + aiCanvas
+     - Render loop: unthrottled requestAnimationFrame (zero shadowBlur/filter/GC)
+   ============================================================================ */
+
+const $ = id => document.getElementById(id);
+const dom = {
+  video: $('v'), canvas: $('c'),
+  stDot: $('stDot'), fpsTxt: $('fpsTxt'), aiTxt: $('aiTxt'), delTxt: $('delTxt'),
+  lblL: $('lblL'), pipsL: $('pipsL').children, colL: $('colL'),
+  lblR: $('lblR'), pipsR: $('pipsR').children, colR: $('colR'),
+  statusPill: $('statusPill'), comboPill: $('comboPill'),
+  st1: $('st1'), bar1: $('bar1'), st2: $('st2'), bar2: $('bar2'), st3: $('st3'), bar3: $('bar3'),
+  demoBanner: $('demoBanner'), demoPoseL: $('demoPoseL'), demoPoseR: $('demoPoseR'), bannerCamBtn: $('bannerCamBtn'),
+  envWarn: $('envWarn'), camErr: $('camErr'), toast: $('toast'), btnDl: $('btnDl'),
+  btnCam: $('btnCam'), btnLayout: $('btnLayout'), btnMode: $('btnMode'), btnColor: $('btnColor'),
+  btnB1: $('btnB1'), btnB2: $('btnB2'), btnB3: $('btnB3'), btnPrayer: $('btnPrayer'), btnClose: $('btnClose'),
+  btnUpload: $('btnUpload'), btnProc: $('btnProc'), btnRec: $('btnRec'),
+  btnSet: $('btnSet'), btnSetX: $('btnSetX'), settings: $('settings'), imgInput: $('imgInput'),
+  optPerf: $('optPerf'), optAiW: $('optAiW'), optScale: $('optScale'), valScale: $('valScale'),
+  optDistSens: $('optDistSens'), valDistSens: $('valDistSens'),
+  optSpeed: $('optSpeed'), valSpeed: $('valSpeed'),
+  optSparks: $('optSparks'), valSparks: $('valSparks'),
+  optSmooth: $('optSmooth'), valSmooth: $('valSmooth'),
+  optTimeout: $('optTimeout'), optFlipCam: $('optFlipCam'),
+  optSkel: $('optSkel'), optSound: $('optSound')
+};
+
+/* ---------- High-Speed 2D Context ---------- */
+let ctx;
+try {
+  ctx = dom.canvas.getContext('2d', { alpha: false, desynchronized: true });
+} catch {
+  ctx = dom.canvas.getContext('2d', { alpha: false });
+}
+if (!ctx) ctx = dom.canvas.getContext('2d');
+
+/* ---------- Config (synced with UI defaults) ---------- */
+const cfg = {
+  perf100: true,         // DPR 1.0, 512px sprites
+  aiMaxW: 480,           // 320 | 480 | 640 | 0 (native)
+  scaleMult: 2.65,       // × palm span
+  distSens: 1.0,         // Sensitivity multiplier for 2-hand touch / prayer distance
+  spinSpeed: 1.0,        // Shield rotation speed multiplier
+  sparkBudget: 240,      // Max active particles in pool (0..360)
+  smoothSpeed: 18,       // Exponential smoothing rate
+  comboTimeoutMs: 6000,  // 0 = unlimited
+  useBackCam: false,     // Rear camera on mobile
+  showSkeleton: false,   // Hand skeleton overlay toggle
+  sound: true,           // Web Audio mystic SFX
+  dualLayout: true,      // true = 2 hand shields, false = 1 central shield
+  directMode: false      // false = combo steps, true = direct palm open
+};
+
+/* ---------- Environment & Camera Policy Detection ---------- */
+function checkInIframe(){
+  try { return window.self !== window.top; }
+  catch { return true; }
+}
+function isCamPolicyBlocked(){
+  try {
+    const pol = document.permissionsPolicy || document.featurePolicy;
+    if (pol && typeof pol.allowsFeature === 'function'){
+      return !pol.allowsFeature('camera');
+    }
+  } catch {}
+  return false;
+}
+(function checkEnv(){
+  const ua = navigator.userAgent || '';
+  const isIAB = /Zalo|FBAN|FBAV|Instagram|TikTok|Line\/|Twitter/i.test(ua);
+  const isFile = location.protocol === 'file:';
+  const inIframe = checkInIframe();
+  const isGSites = /sites\.google\.com/i.test(document.referrer || '') || /googleusercontent\.com/i.test(location.hostname);
+  const policyBlocked = isCamPolicyBlocked();
+  if (isIAB){
+    dom.envWarn.style.display = 'block';
+    dom.envWarn.textContent = 'Bạn đang mở trong trình duyệt ứng dụng (Zalo/FB/TikTok) — hãy bấm "Mở bằng Chrome / Cốc Cốc / Safari" để bật được camera.';
+  } else if (isGSites || (inIframe && policyBlocked)){
+    dom.envWarn.style.display = 'block';
+    dom.envWarn.textContent = 'Google Sites / khung nhúng iframe đang chặn quyền camera (thiếu allow="camera"). Hãy xuất file index.html lên Netlify Drop, GitHub Pages, Cloudflare Pages hoặc Vercel để bật camera.';
+  } else if (isFile){
+    dom.envWarn.style.display = 'block';
+    dom.envWarn.textContent = 'Đang mở trực tiếp từ file:// — nếu camera hoặc AI bị chặn, hãy chạy qua localhost (VS Code Live Server) hoặc tải lên Netlify Drop.';
+  }
+})();
+
+/* ---------- Canvas Sizing ---------- */
+let cw = window.innerWidth, ch = window.innerHeight, dpr = 1;
+function resizeCanvas(){
+  dpr = cfg.perf100 ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5);
+  cw = window.innerWidth;
+  ch = window.innerHeight;
+  dom.canvas.width = Math.max(1, Math.round(cw * dpr));
+  dom.canvas.height = Math.max(1, Math.round(ch * dpr));
+  dom.canvas.style.width = cw + 'px';
+  dom.canvas.style.height = ch + 'px';
+}
+if (typeof ResizeObserver !== 'undefined'){
+  new ResizeObserver(resizeCanvas).observe(document.documentElement);
+} else {
+  window.addEventListener('resize', resizeCanvas);
+}
+resizeCanvas();
+
+function calcCover(vw, vh, w, h){
+  const scale = Math.max(w / vw, h / vh);
+  const drawW = vw * scale;
+  const drawH = vh * scale;
+  return { scale, ox: (w - drawW) * 0.5, oy: (h - drawH) * 0.5, drawW, drawH };
+}
+
+/* ---------- Toast ---------- */
+let toastTimer = null;
+function showToast(msg, ms = 2500){
+  dom.toast.textContent = msg;
+  dom.toast.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { dom.toast.style.display = 'none'; }, ms);
+}
+
+/* ---------- Web Audio Mystic SFX ---------- */
+let audioCtx = null, humOsc = null, humGain = null;
+function getAudio(){
+  if (!cfg.sound) return null;
+  if (!audioCtx){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+function playChime(freqs, dur, type = 'triangle', vol = 0.08){
+  const ac = getAudio(); if (!ac) return;
+  const t = ac.currentTime;
+  for (let i = 0; i < freqs.length; i++){
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freqs[i], t);
+    o.frequency.exponentialRampToValueAtTime(freqs[i] * 0.78, t + dur);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(vol / (i * 0.45 + 1), t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+}
+function playTimeStoneShift(toGreen){
+  playChime(toGreen ? [261.6, 523.25, 659.25, 1046.5] : [587.33, 440, 293.66], 0.36, 'triangle', 0.085);
+}
+function playClosePortalSound(){
+  playChime([420, 240, 110], 0.42, 'sine', 0.09);
+}
+function setHum(on){
+  if (!cfg.sound) on = false;
+  if (on){
+    const ac = getAudio(); if (!ac) return;
+    if (!humOsc){
+      humOsc = ac.createOscillator();
+      humGain = ac.createGain();
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 175;
+      humOsc.type = 'sawtooth'; humOsc.frequency.value = 55;
+      humGain.gain.value = 0;
+      humOsc.connect(lp); lp.connect(humGain); humGain.connect(ac.destination);
+      humOsc.start();
+    }
+    humGain.gain.setTargetAtTime(0.025, ac.currentTime, 0.25);
+  } else if (humGain && audioCtx){
+    humGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.16);
+  }
+}
+
+/* ============================================================================
+   PRE-BAKED DUAL-PALETTE MANDALA LAYERS & SPARK SPRITES (ZERO shadowBlur IN rAF)
+   ============================================================================ */
+const PALETTES = {
+  gold: {
+    outer: '#ff5a00', mid: '#ff9f1c', inner: '#ffe994', glow: '#ffb703',
+    halo0: 'rgba(255,226,122,0.40)', halo1: 'rgba(255,159,28,0.22)', halo2: 'rgba(255,90,0,0.28)',
+    core0: 'rgba(255,253,220,0.88)', core1: 'rgba(255,210,70,0.38)', core2: 'rgba(255,100,0,0)',
+    dot0: 'rgba(255,255,225,1)', dot1: 'rgba(255,180,40,0.86)', dot2: 'rgba(255,90,0,0)',
+    st0: 'rgba(255,90,0,0)', st1: 'rgba(255,159,28,0.9)', st2: 'rgba(255,252,210,1)'
+  },
+  green: {
+    outer: '#00a843', mid: '#38ef7d', inner: '#d9ffe6', glow: '#2dff88',
+    halo0: 'rgba(170,255,205,0.40)', halo1: 'rgba(45,235,120,0.22)', halo2: 'rgba(0,180,75,0.30)',
+    core0: 'rgba(235,255,242,0.88)', core1: 'rgba(56,239,125,0.40)', core2: 'rgba(0,180,75,0)',
+    dot0: 'rgba(235,255,242,1)', dot1: 'rgba(56,239,125,0.88)', dot2: 'rgba(0,180,75,0)',
+    st0: 'rgba(0,180,75,0)', st1: 'rgba(56,239,125,0.92)', st2: 'rgba(235,255,242,1)'
+  }
+};
+
+let SPRITE_SIZE = 512;
+let mandalaGold = [];
+let mandalaGreen = [];
+const layerAngles = new Float64Array(6);
+const layerSpeeds = new Float64Array([0.16, 0.29, -0.35, 0.44, -0.54, 0.80]);
+let sparkDotGold = null, sparkStreakGold = null;
+let sparkDotGreen = null, sparkStreakGreen = null;
+let customGoldSprite = null, customGreenSprite = null;
+let useCustomShield = false, customAngle = 0;
+
+function mkOffscreen(sz){
+  const oc = document.createElement('canvas');
+  oc.width = sz; oc.height = sz;
+  return oc;
+}
+async function toBitmapSafe(oc){
+  if (typeof createImageBitmap === 'function'){
+    try { return await createImageBitmap(oc); } catch {}
+  }
+  return oc;
+}
+function neonStroke(c, pal, fn, w1, w2, w3){
+  c.save();
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = pal.outer; c.lineWidth = w1; c.shadowColor = pal.outer; c.shadowBlur = w1 * 1.4;
+  fn(); c.stroke();
+  c.strokeStyle = pal.mid; c.lineWidth = w2; c.shadowColor = pal.glow; c.shadowBlur = w2 * 1.1;
+  fn(); c.stroke();
+  c.strokeStyle = pal.inner; c.lineWidth = w3; c.shadowBlur = 0;
+  fn(); c.stroke();
+  c.restore();
+}
+function drawRuneGlyph(c, seed, sz){
+  const k = seed % 12;
+  c.beginPath();
+  if (k === 0){ c.moveTo(-sz*.32,-sz*.5); c.lineTo(sz*.32,sz*.5); c.moveTo(-sz*.35,0); c.lineTo(sz*.35,-sz*.28); }
+  else if (k === 1){ c.moveTo(0,-sz*.55); c.lineTo(0,sz*.55); c.moveTo(0,-sz*.22); c.lineTo(sz*.38,-sz*.5); c.moveTo(0,sz*.2); c.lineTo(-sz*.36,sz*.45); }
+  else if (k === 2){ c.moveTo(-sz*.34,-sz*.48); c.lineTo(sz*.34,-sz*.48); c.lineTo(-sz*.24,sz*.48); c.lineTo(sz*.34,sz*.48); }
+  else if (k === 3){ c.moveTo(-sz*.3,sz*.48); c.lineTo(0,-sz*.52); c.lineTo(sz*.3,sz*.48); c.moveTo(-sz*.18,sz*.1); c.lineTo(sz*.22,sz*.1); }
+  else if (k === 4){ c.moveTo(-sz*.26,-sz*.48); c.lineTo(-sz*.26,sz*.48); c.lineTo(sz*.3,sz*.18); c.lineTo(-sz*.26,-sz*.04); }
+  else if (k === 5){ c.moveTo(-sz*.3,-sz*.42); c.lineTo(sz*.3,0); c.lineTo(-sz*.3,sz*.42); c.moveTo(sz*.3,-sz*.48); c.lineTo(sz*.3,sz*.48); }
+  else if (k === 6){ c.moveTo(-sz*.34,-sz*.48); c.lineTo(sz*.34,sz*.48); c.moveTo(sz*.34,-sz*.48); c.lineTo(-sz*.34,sz*.48); }
+  else if (k === 7){ c.moveTo(0,-sz*.52); c.lineTo(-sz*.34,0); c.lineTo(0,sz*.52); c.lineTo(sz*.34,0); c.closePath(); }
+  else if (k === 8){ c.moveTo(-sz*.3,-sz*.48); c.lineTo(-sz*.3,sz*.48); c.moveTo(sz*.3,-sz*.48); c.lineTo(sz*.3,sz*.48); c.moveTo(-sz*.3,0); c.lineTo(sz*.3,-sz*.24); }
+  else if (k === 9){ c.moveTo(-sz*.34,-sz*.42); c.lineTo(0,sz*.48); c.lineTo(sz*.34,-sz*.42); c.moveTo(0,-sz*.48); c.lineTo(0,sz*.48); }
+  else if (k === 10){ c.arc(0,-sz*.15,sz*.26,0,Math.PI*2); c.moveTo(0,sz*.12); c.lineTo(0,sz*.52); }
+  else { c.moveTo(-sz*.34,-sz*.28); c.lineTo(sz*.34,-sz*.28); c.moveTo(-sz*.34,sz*.28); c.lineTo(sz*.34,sz*.28); c.moveTo(0,-sz*.52); c.lineTo(0,sz*.52); }
+}
+
+async function bakePaletteSet(pal, S){
+  const H = S * 0.5, sc = S / 512;
+  const raw = [];
+
+  /* Layer 0: Ambient halo + palm glow */
+  {
+    const oc = mkOffscreen(S), c = oc.getContext('2d');
+    const g = c.createRadialGradient(H, H, H * 0.08, H, H, H * 0.98);
+    g.addColorStop(0.0, pal.halo0);
+    g.addColorStop(0.32, pal.halo1);
+    g.addColorStop(0.76, pal.halo2);
+    g.addColorStop(0.92, 'rgba(0,0,0,0.02)');
+    g.addColorStop(1.0, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, S, S);
+    raw.push(oc);
+  }
+  /* Layer 1: Outer fiery rune belt */
+  {
+    const oc = mkOffscreen(S), c = oc.getContext('2d');
+    c.translate(H, H);
+    neonStroke(c, pal, () => { c.beginPath(); c.arc(0, 0, 238 * sc, 0, Math.PI * 2); }, 6.5 * sc, 2.8 * sc, 1.2 * sc);
+    neonStroke(c, pal, () => { c.beginPath(); c.arc(0, 0, 212 * sc, 0, Math.PI * 2); }, 5.5 * sc, 2.4 * sc, 1.0 * sc);
+    for (let i = 0; i < 48; i++){
+      c.save(); c.rotate((i / 48) * Math.PI * 2); c.translate(0, -225 * sc);
+      neonStroke(c, pal, () => drawRuneGlyph(c, i * 7 + 3, 7.2 * sc), 3.0 * sc, 1.4 * sc, 0.7 * sc);
+      if (i % 6 === 0){
+        neonStroke(c, pal, () => { c.beginPath(); c.moveTo(0, -14 * sc); c.lineTo(0, -22 * sc); }, 3.6 * sc, 1.8 * sc, 0.9 * sc);
+      }
+      c.restore();
+    }
+    raw.push(oc);
+  }
+  /* Layer 2: Concentric rings with fine radial glyphs */
+  {
+    const oc = mkOffscreen(S), c = oc.getContext('2d');
+    c.translate(H, H);
+    neonStroke(c, pal, () => { c.beginPath(); c.arc(0, 0, 198 * sc, 0, Math.PI * 2); }, 4.2 * sc, 1.9 * sc, 0.85 * sc);
+    neonStroke(c, pal, () => { c.beginPath(); c.arc(0, 0, 178 * sc, 0, Math.PI * 2); }, 4.0 * sc, 1.8 * sc, 0.8 * sc);
+    for (let i = 0; i < 64; i++){
+      c.save(); c.rotate((i / 64) * Math.PI * 2); c.translate(0, -188 * sc);
+      neonStroke(c, pal, () => {
+        c.beginPath();
+        if (i % 4 === 0){ c.moveTo(0, -7 * sc); c.lineTo(0, 7 * sc); }
+        else if (i % 4 === 2){ c.moveTo(-3.5 * sc, -4 * sc); c.lineTo(3.5 * sc, 4 * sc); }
+        else { c.arc(0, 0, 1.6 * sc, 0, Math.PI * 2); }
+      }, 2.4 * sc, 1.1 * sc, 0.55 * sc);
+      c.restore();
+    }
+    raw.push(oc);
+  }
+  /* Layer 3: Sharp Octagram (two rotated overlapping squares) */
+  {
+    const oc = mkOffscreen(S), c = oc.getContext('2d');
+    c.translate(H, H);
+    const R = 162 * sc;
+    const drawSq = (rot, rad) => {
+      c.save(); c.rotate(rot);
+      const s = rad / Math.SQRT2;
+      c.beginPath(); c.rect(-s, -s, s * 2, s * 2);
+      c.restore();
+    };
+    neonStroke(c, pal, () => drawSq(0, R), 7.2 * sc, 3.0 * sc, 1.3 * sc);
+    neonStroke(c, pal, () => drawSq(Math.PI / 4, R), 7.2 * sc, 3.0 * sc, 1.3 * sc);
+    neonStroke(c, pal, () => drawSq(0, R * 0.86), 3.4 * sc, 1.5 * sc, 0.7 * sc);
+    neonStroke(c, pal, () => drawSq(Math.PI / 4, R * 0.86), 3.4 * sc, 1.5 * sc, 0.7 * sc);
+    for (let i = 0; i < 8; i++){
+      const a = i * Math.PI / 4;
+      c.fillStyle = pal.inner; c.shadowColor = pal.mid; c.shadowBlur = 8 * sc;
+      c.beginPath(); c.arc(Math.cos(a) * R, Math.sin(a) * R, 3.6 * sc, 0, Math.PI * 2); c.fill();
+    }
+    raw.push(oc);
+  }
+  /* Layer 4: Inner scalloped star ring */
+  {
+    const oc = mkOffscreen(S), c = oc.getContext('2d');
+    c.translate(H, H);
+    neonStroke(c, pal, () => {
+      c.beginPath();
+      const pts = 24;
+      for (let i = 0; i <= pts; i++){
+        const a = (i / pts) * Math.PI * 2;
+        const r = (i % 2 === 0 ? 128 : 114) * sc;
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.closePath();
+    }, 5.0 * sc, 2.2 * sc, 1.0 * sc);
+    neonStroke(c, pal, () => { c.beginPath(); c.arc(0, 0, 102 * sc, 0, Math.PI * 2); }, 3.8 * sc, 1.7 * sc, 0.75 * sc);
+    raw.push(oc);
+  }
+  /* Layer 5: Bright inner ring + 8-point central star + blazing core */
+  {
+    const oc = mkOffscreen(S), c = oc.getContext('2d');
+    c.translate(H, H);
+    neonStroke(c, pal, () => { c.beginPath(); c.arc(0, 0, 84 * sc, 0, Math.PI * 2); }, 9.0 * sc, 3.8 * sc, 1.7 * sc);
+    neonStroke(c, pal, () => {
+      c.beginPath();
+      for (let i = 0; i <= 16; i++){
+        const a = (i / 16) * Math.PI * 2;
+        const r = (i % 2 === 0 ? 64 : 26) * sc;
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.closePath();
+    }, 5.8 * sc, 2.6 * sc, 1.2 * sc);
+    const core = c.createRadialGradient(0, 0, 2, 0, 0, 48 * sc);
+    core.addColorStop(0.0, pal.core0);
+    core.addColorStop(0.42, pal.core1);
+    core.addColorStop(1.0, pal.core2);
+    c.fillStyle = core;
+    c.beginPath(); c.arc(0, 0, 48 * sc, 0, Math.PI * 2); c.fill();
+    raw.push(oc);
+  }
+
+  /* Spark sprites (32x32) */
+  const sStreak = mkOffscreen(32), cs1 = sStreak.getContext('2d');
+  const g1 = cs1.createLinearGradient(0, 16, 32, 16);
+  g1.addColorStop(0, pal.st0); g1.addColorStop(0.55, pal.st1); g1.addColorStop(1, pal.st2);
+  cs1.strokeStyle = g1; cs1.lineWidth = 4; cs1.lineCap = 'round';
+  cs1.beginPath(); cs1.moveTo(2, 16); cs1.lineTo(30, 16); cs1.stroke();
+
+  const sDot = mkOffscreen(32), cs2 = sDot.getContext('2d');
+  const g2 = cs2.createRadialGradient(16, 16, 1, 16, 16, 14);
+  g2.addColorStop(0, pal.dot0); g2.addColorStop(0.35, pal.dot1); g2.addColorStop(1, pal.dot2);
+  cs2.fillStyle = g2; cs2.fillRect(0, 0, 32, 32);
+
+  return {
+    layers: await Promise.all(raw.map(toBitmapSafe)),
+    streak: await toBitmapSafe(sStreak),
+    dot: await toBitmapSafe(sDot)
+  };
+}
+
+let baking = false;
+async function bakeAllSprites(){
+  if (baking) return;
+  baking = true;
+  try {
+    SPRITE_SIZE = cfg.perf100 ? 512 : 768;
+    const [gSet, grSet] = await Promise.all([
+      bakePaletteSet(PALETTES.gold, SPRITE_SIZE),
+      bakePaletteSet(PALETTES.green, SPRITE_SIZE)
+    ]);
+    mandalaGold = gSet.layers; sparkStreakGold = gSet.streak; sparkDotGold = gSet.dot;
+    mandalaGreen = grSet.layers; sparkStreakGreen = grSet.streak; sparkDotGreen = grSet.dot;
+  } finally {
+    baking = false;
+  }
+}
+bakeAllSprites();
+
+/* Pre-process custom black-background image ONCE into alpha-masked Gold + Green bitmaps */
+function loadCustomImage(file){
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = async () => {
+    const S = SPRITE_SIZE, H = S * 0.5;
+    const oc = mkOffscreen(S), c = oc.getContext('2d');
+    const side = Math.min(img.width, img.height);
+    c.drawImage(img, (img.width - side) * 0.5, (img.height - side) * 0.5, side, side, 0, 0, S, S);
+    const id = c.getImageData(0, 0, S, S), d = id.data;
+    for (let i = 0; i < d.length; i += 4){
+      const lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+      d[i + 3] = Math.min(255, Math.max(0, (lum - 14) * 1.35));
+    }
+    c.putImageData(id, 0, 0);
+    c.globalCompositeOperation = 'destination-in';
+    const mask = c.createRadialGradient(H, H, H * 0.72, H, H, H * 0.99);
+    mask.addColorStop(0, 'rgba(255,255,255,1)');
+    mask.addColorStop(0.92, 'rgba(255,255,255,0.92)');
+    mask.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = mask; c.fillRect(0, 0, S, S);
+
+    /* Create pre-tinted Green Time Stone copy once */
+    const og = mkOffscreen(S), cg = og.getContext('2d');
+    cg.drawImage(oc, 0, 0);
+    cg.globalCompositeOperation = 'source-atop';
+    cg.fillStyle = '#2dff78';
+    cg.fillRect(0, 0, S, S);
+
+    const [bg, bgr] = await Promise.all([toBitmapSafe(oc), toBitmapSafe(og)]);
+    customGoldSprite = bg;
+    customGreenSprite = bgr;
+    useCustomShield = true;
+    dom.btnProc.style.display = 'inline-block';
+    URL.revokeObjectURL(url);
+    showToast('Đã tải ảnh vòng riêng (đã tách nền đen & tạo sẵn bản Xanh lá).');
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); showToast('Không đọc được tệp ảnh.'); };
+  img.src = url;
+}
+
+/* ============================================================================
+   ZERO-GC PARTICLE & SHOCKWAVE POOLS
+   ============================================================================ */
+const MAX_P = 360;
+const pActive = new Uint8Array(MAX_P);
+const pKind = new Uint8Array(MAX_P);  // 0=dot, 1=streak
+const pGreen = new Uint8Array(MAX_P); // 0=gold, 1=green
+const pX = new Float32Array(MAX_P);
+const pY = new Float32Array(MAX_P);
+const pVX = new Float32Array(MAX_P);
+const pVY = new Float32Array(MAX_P);
+const pLife = new Float32Array(MAX_P);
+const pMaxLife = new Float32Array(MAX_P);
+const pSize = new Float32Array(MAX_P);
+let pCursor = 0;
+
+function spawnParticle(x, y, vx, vy, maxLife, size, kind, isGreen){
+  if (cfg.sparkBudget <= 0) return;
+  const i = pCursor;
+  pCursor = (pCursor + 1) % cfg.sparkBudget;
+  pActive[i] = 1;
+  pX[i] = x; pY[i] = y;
+  pVX[i] = vx; pVY[i] = vy;
+  pLife[i] = maxLife; pMaxLife[i] = maxLife;
+  pSize[i] = size; pKind[i] = kind; pGreen[i] = isGreen ? 1 : 0;
+}
+function spawnBurst(x, y, count, isGreen){
+  const n = Math.min(count, cfg.sparkBudget);
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * Math.PI * 2;
+    const sp = 110 + Math.random() * 340;
+    spawnParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.34 + Math.random() * 0.46, 13 + Math.random() * 14, i & 1, isGreen);
+  }
+}
+function spawnRimSparks(cx, cy, rad, sx, sy, roll, count, isGreen){
+  if (cfg.sparkBudget <= 0) return;
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+  for (let i = 0; i < count; i++){
+    const a = Math.random() * Math.PI * 2;
+    const lx = Math.cos(a) * rad * sx, ly = Math.sin(a) * rad * sy;
+    const wx = cx + lx * cr - ly * sr, wy = cy + lx * sr + ly * cr;
+    const tx = -Math.sin(a) * (55 + Math.random() * 110);
+    const ty = Math.cos(a) * (35 + Math.random() * 75) + 55;
+    spawnParticle(wx, wy, tx, ty, 0.40 + Math.random() * 0.50, 11 + Math.random() * 10, (i & 1) === 0 ? 1 : 0, isGreen);
+  }
+}
+function updateAndDrawParticles(dt){
+  if (cfg.sparkBudget <= 0 || !sparkDotGold || !sparkDotGreen) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const drag = Math.pow(0.28, dt);
+  for (let i = 0; i < cfg.sparkBudget; i++){
+    if (!pActive[i]) continue;
+    pLife[i] -= dt;
+    if (pLife[i] <= 0){ pActive[i] = 0; continue; }
+    pVY[i] += 360 * dt;
+    pVX[i] *= drag;
+    pX[i] += pVX[i] * dt;
+    pY[i] += pVY[i] * dt;
+    const ratio = pLife[i] / pMaxLife[i];
+    ctx.globalAlpha = ratio > 0.85 ? 1 : ratio;
+    const sz = pSize[i] * (0.45 + 0.55 * ratio);
+    const isG = pGreen[i] === 1;
+    if (pKind[i] === 1){
+      const ang = Math.atan2(pVY[i], pVX[i]);
+      ctx.save();
+      ctx.translate(pX[i], pY[i]);
+      ctx.rotate(ang);
+      ctx.drawImage(isG ? sparkStreakGreen : sparkStreakGold, -sz * 0.9, -sz * 0.5, sz * 1.8, sz);
+      ctx.restore();
+    } else {
+      ctx.drawImage(isG ? sparkDotGreen : sparkDotGold, pX[i] - sz * 0.5, pY[i] - sz * 0.5, sz, sz);
+    }
+  }
+  ctx.restore();
+}
+
+const MAX_W = 16;
+const wActive = new Uint8Array(MAX_W);
+const wColor = new Uint8Array(MAX_W); // 0=gold, 1=green, 2=cyan(prayer reset)
+const wX = new Float32Array(MAX_W);
+const wY = new Float32Array(MAX_W);
+const wR = new Float32Array(MAX_W);
+const wMaxR = new Float32Array(MAX_W);
+const wLife = new Float32Array(MAX_W);
+let wCursor = 0;
+
+function spawnWave(x, y, maxR, colorCode){
+  const i = wCursor;
+  wCursor = (wCursor + 1) % MAX_W;
+  wActive[i] = 1;
+  wX[i] = x; wY[i] = y;
+  wR[i] = 16; wMaxR[i] = maxR;
+  wLife[i] = 1.0;
+  wColor[i] = colorCode === true ? 1 : (colorCode === 2 ? 2 : 0);
+}
+function updateAndDrawWaves(dt){
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < MAX_W; i++){
+    if (!wActive[i]) continue;
+    wLife[i] -= dt * 2.1;
+    if (wLife[i] <= 0){ wActive[i] = 0; continue; }
+    wR[i] += (wMaxR[i] - wR[i]) * Math.min(1, dt * 8.5);
+    ctx.globalAlpha = wLife[i] * 0.85;
+    ctx.lineWidth = Math.max(1.5, 6 * wLife[i]);
+    ctx.strokeStyle = wColor[i] === 1 ? '#38ef7d' : (wColor[i] === 2 ? '#7cf6ff' : '#ffbe46');
+    ctx.beginPath(); ctx.arc(wX[i], wY[i], wR[i], 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ============================================================================
+   MIRROR-INVARIANT 3D HAND CLASSIFICATION & PRAYER POSE CHECK
+   ============================================================================ */
+const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function angleDeg(a, b, c){
+  const v1x = a.x - b.x, v1y = a.y - b.y, v1z = (a.z || 0) - (b.z || 0);
+  const v2x = c.x - b.x, v2y = c.y - b.y, v2z = (c.z || 0) - (b.z || 0);
+  const m1 = Math.hypot(v1x, v1y, v1z), m2 = Math.hypot(v2x, v2y, v2z);
+  if (m1 < 1e-6 || m2 < 1e-6) return 180;
+  return Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y + v1z * v2z) / (m1 * m2)))) * 57.2957795;
+}
+function classifyHand(lm2d, worldLM){
+  const lm = (worldLM && worldLM.length === 21) ? worldLM : lm2d;
+  const wrist = lm[0];
+  const palmW = Math.max(dist3(lm[5], lm[17]), 1e-5);
+  const thumbExt = (dist3(lm[4], lm[5]) / palmW >= 0.72) || (angleDeg(lm[2], lm[3], lm[4]) >= 135);
+  const states = [thumbExt];
+  let extCount = thumbExt ? 1 : 0, curlCount = 0;
+
+  const fingers = [[5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]];
+  for (let i = 0; i < 4; i++){
+    const [mcp, pip, tip] = fingers[i];
+    const pipAng = angleDeg(lm[mcp], lm[pip], lm[tip]);
+    const ratio = dist3(lm[tip], wrist) / Math.max(dist3(lm[mcp], wrist), 1e-5);
+    const isExt = pipAng >= 132 && ratio >= 1.48;
+    const isCurl = pipAng <= 108 || ratio <= 1.24;
+    states.push(isExt);
+    if (isExt) extCount++;
+    if (isCurl && !isExt) curlCount++;
+  }
+  let pose = 'NEUTRAL';
+  if (extCount >= 4) pose = 'OPEN';
+  else if (curlCount >= 3 && extCount <= 1) pose = 'FIST';
+  return { pose, states, extCount };
+}
+
+/* Detects vertical prayer / Namaste pose without confusing with fist bump */
+function checkPrayerPose(h0, h1, palmSpan){
+  if (!h0.screenLM || !h1.screenLM) return false;
+  if (h0.pose === 'FIST' || h1.pose === 'FIST') return false;
+  if (h0.extCount < 2 || h1.extCount < 2) return false;
+  const s0 = h0.screenLM, s1 = h1.screenLM;
+  // Both hands pointing roughly upward in screen coordinates (vy < 0)
+  const v0x = s0[9].x - s0[0].x, v0y = s0[9].y - s0[0].y;
+  const v1x = s1[9].x - s1[0].x, v1y = s1[9].y - s1[0].y;
+  if (v0y >= -10 || v1y >= -10) return false;
+  if (Math.abs(v0x) / Math.max(-v0y, 1) > 0.90) return false;
+  if (Math.abs(v1x) / Math.max(-v1y, 1) > 0.90) return false;
+
+  const tipD = Math.hypot(s0[12].x - s1[12].x, s0[12].y - s1[12].y);
+  const wristD = Math.hypot(s0[0].x - s1[0].x, s0[0].y - s1[0].y);
+  const palmD = Math.hypot(h0.tx - h1.tx, h0.ty - h1.ty);
+  const sens = cfg.distSens;
+  return (palmD < 1.38 * sens * palmSpan) && (tipD < 1.25 * sens * palmSpan || wristD < 1.55 * sens * palmSpan);
+}
+
+/* ============================================================================
+   HAND, MID-SHIELD, COMBO & PRAYER RESET STATE
+   ============================================================================ */
+function makeHandState(x, y){
+  return {
+    seen: false, lastSeenAt: 0,
+    tx: x, ty: y, tr: 120, troll: 0, tsx: 0.92, tsy: 0.96, palmSpan: 90,
+    sx: x, sy: y, sr: 120, sroll: 0, ssx: 0.92, ssy: 0.96,
+    shieldOn: false, shieldAlpha: 0, shieldScale: 0.06, flashAlpha: 0,
+    colorMode: 'gold', // 'gold' | 'green'
+    fistHoldMs: 0, fistArmed: false,
+    pose: 'NEUTRAL', extCount: 0, states: [false, false, false, false, false],
+    screenLM: null
+  };
+}
+const hands = [
+  makeHandState(cw * 0.28, ch * 0.54),
+  makeHandState(cw * 0.72, ch * 0.54)
+];
+// Reused static object for 1-ring central shield (zero GC)
+const midShield = { sx: cw * 0.5, sy: ch * 0.54, sr: 150, sroll: 0, initialized: false };
+
+let energyArcAlpha = 0;
+let prayerDetected = false;
+let prayerHoldMs = 0;
+let prayerCooldownMs = 0;
+const PRAYER_RESET_MS = 350;
+const FIST_SHIFT_MS = 120;
+
+let comboState = 'IDLE'; // 'IDLE' | 'STEP_1_DONE' | 'STEP_2_DONE' | 'ACTIVE'
+let stepStartMs = performance.now();
+// Bộ đếm số lần chạm có trễ ngưỡng (hysteresis) để tránh nhảy đúp 1 -> 2
+let touchCount = 0;         // 0 | 1 (1 vòng giữa) | 2 (2 vòng tay)
+let touchActive = false;    // true khi 2 nắm đấm đang dính nhau
+let touchReleased = false;  // true sau khi đã tách rõ để cho phép đếm lần 2
+let touchDebMs = 0;         // thời gian giữ chạm để lọc nhiễu
+let lastTouchMs = 0;
+let openHoldMs = 0;
+const TOUCH_DEB_MS = 40;
+const MIN_RELEASE_MS = 180;
+const OPEN_SINGLE_CONFIRM_MS = 220;
+const OPEN_DUAL_CONFIRM_MS = 90;
+
+function setStepText(el, txt){
+  if (el.firstChild && el.firstChild.nodeType === 3) el.firstChild.nodeValue = txt;
+}
+function syncLayoutBtn(){
+  dom.btnLayout.textContent = cfg.dualLayout ? '2 vòng tay' : '1 vòng giữa';
+  dom.btnLayout.classList.toggle('on', cfg.dualLayout);
+}
+function setCombo(next){
+  comboState = next;
+  stepStartMs = performance.now();
+  if (next === 'IDLE'){
+    setStepText(dom.st1, 'Chạm ×1 → 1 vòng');
+    setStepText(dom.st2, 'Chạm ×2 → 2 vòng');
+    setStepText(dom.st3, 'Ngửa 2 tay');
+    dom.st1.className = 'step cur'; dom.st2.className = 'step'; dom.st3.className = 'step';
+  } else if (next === 'STEP_1_DONE'){
+    setStepText(dom.st1, 'Đã chạm ×1 ✓');
+    setStepText(dom.st2, 'Tách & chạm ×2 → 2 vòng');
+    setStepText(dom.st3, 'Hoặc ngửa → 1 vòng');
+    dom.st1.className = 'step done'; dom.st2.className = 'step cur'; dom.st3.className = 'step cur';
+  } else if (next === 'STEP_2_DONE'){
+    setStepText(dom.st1, 'Đã chạm ×1 ✓');
+    setStepText(dom.st2, 'Đã chạm ×2 ✓');
+    setStepText(dom.st3, 'Ngửa → 2 vòng');
+    dom.st1.className = 'step done'; dom.st2.className = 'step done'; dom.st3.className = 'step cur';
+  } else {
+    setStepText(dom.st1, 'Đã chạm ×1 ✓');
+    setStepText(dom.st2, cfg.dualLayout ? 'Đã chạm ×2 ✓' : 'Bỏ qua lần 2');
+    setStepText(dom.st3, cfg.dualLayout ? 'Đang mở: 2 vòng' : 'Đang mở: 1 vòng');
+    dom.st1.className = 'step done'; dom.st2.className = 'step done'; dom.st3.className = 'step done';
+  }
+  dom.bar1.style.width = dom.bar2.style.width = dom.bar3.style.width = '0%';
+  dom.btnB1.classList.toggle('on', next === 'STEP_1_DONE');
+  dom.btnB2.classList.toggle('on', next === 'STEP_2_DONE');
+  dom.btnB3.classList.toggle('on', next === 'ACTIVE');
+}
+
+function triggerB1(){
+  touchCount = 1;
+  touchActive = true;
+  touchReleased = false;
+  touchDebMs = 0;
+  openHoldMs = 0;
+  lastTouchMs = performance.now();
+  energyArcAlpha = 1.0;
+  setCombo('STEP_1_DONE');
+  spawnBurst((hands[0].sx + hands[1].sx) * 0.5, (hands[0].sy + hands[1].sy) * 0.5, 34, false);
+  playChime([520, 780], 0.16, 'triangle', 0.08);
+  showToast('Chạm ×1! Ngửa 2 tay → 1 vòng giữa · Tách ra chạm thêm → 2 vòng tay.');
+}
+function triggerB2(){
+  touchCount = 2;
+  touchActive = true;
+  touchReleased = false;
+  touchDebMs = 0;
+  openHoldMs = 0;
+  lastTouchMs = performance.now();
+  energyArcAlpha = 1.0;
+  setCombo('STEP_2_DONE');
+  const mx = (hands[0].sx + hands[1].sx) * 0.5, my = (hands[0].sy + hands[1].sy) * 0.5;
+  spawnWave(mx, my, 180, false);
+  spawnBurst(mx, my, 48, false);
+  playChime([320, 640, 960], 0.28, 'triangle', 0.09);
+  showToast('Chạm ×2! Ngửa cả 2 tay → mở 2 vòng tay.');
+}
+function triggerB3(forceDual){
+  if (typeof forceDual === 'boolean') cfg.dualLayout = forceDual;
+  else if (touchCount === 1 || comboState === 'STEP_1_DONE') cfg.dualLayout = false;
+  else if (touchCount >= 2 || comboState === 'STEP_2_DONE') cfg.dualLayout = true;
+  syncLayoutBtn();
+  openHoldMs = 0;
+  touchDebMs = 0;
+  setCombo('ACTIVE');
+  hands[0].shieldOn = hands[1].shieldOn = true;
+  hands[0].fistArmed = hands[1].fistArmed = true;
+  hands[0].fistHoldMs = hands[1].fistHoldMs = 0;
+  if (cfg.dualLayout){
+    midShield.initialized = false;
+    spawnWave(hands[0].sx, hands[0].sy, Math.max(hands[0].sr * 1.8, 160), hands[0].colorMode === 'green');
+    spawnWave(hands[1].sx, hands[1].sy, Math.max(hands[1].sr * 1.8, 160), hands[1].colorMode === 'green');
+    spawnBurst(hands[0].sx, hands[0].sy, 44, hands[0].colorMode === 'green');
+    spawnBurst(hands[1].sx, hands[1].sy, 44, hands[1].colorMode === 'green');
+  } else {
+    const mx = (hands[0].sx + hands[1].sx) * 0.5, my = (hands[0].sy + hands[1].sy) * 0.5;
+    const hd = Math.hypot(hands[1].sx - hands[0].sx, hands[1].sy - hands[0].sy);
+    const estR = Math.max(40, Math.min(Math.min(cw, ch) * 0.58, hd * 0.52 * (cfg.scaleMult / 2.65)));
+    midShield.sx = mx; midShield.sy = my; midShield.sr = estR; midShield.initialized = true;
+    const isG = hands[0].colorMode === 'green' || hands[1].colorMode === 'green';
+    spawnWave(mx, my, Math.max(estR * 1.65, 180), isG);
+    spawnBurst(mx, my, 64, isG);
+  }
+  playChime([196, 293.66, 392, 587.33], 0.72, 'sawtooth', 0.045);
+  setHum(true);
+  showToast(cfg.dualLayout
+    ? '✦ 2 vòng tay đang kích hoạt — nắm tay >120ms để chuyển Xanh lá!'
+    : '✦ 1 vòng giữa đang kích hoạt — kéo 2 tay xa/gần để chỉnh to nhỏ!');
+}
+function shiftHandColor(i, forceMode){
+  const h = hands[i];
+  const next = forceMode || (h.colorMode === 'green' ? 'gold' : 'green');
+  const toGreen = next === 'green';
+  if (!cfg.dualLayout){
+    hands[0].colorMode = hands[1].colorMode = next;
+    hands[0].flashAlpha = hands[1].flashAlpha = 1.0;
+    spawnWave(midShield.sx, midShield.sy, Math.max(midShield.sr * 1.6, 170), toGreen);
+    spawnBurst(midShield.sx, midShield.sy, 46, toGreen);
+  } else {
+    h.colorMode = next;
+    h.flashAlpha = 1.0;
+    spawnWave(h.sx, h.sy, Math.max(h.sr * 1.65, 150), toGreen);
+    spawnBurst(h.sx, h.sy, 38, toGreen);
+  }
+  playTimeStoneShift(toGreen);
+}
+function toggleBothColors(){
+  const toGreen = !(hands[0].colorMode === 'green' && hands[1].colorMode === 'green');
+  const next = toGreen ? 'green' : 'gold';
+  hands[0].colorMode = hands[1].colorMode = next;
+  hands[0].flashAlpha = hands[1].flashAlpha = 1.0;
+  if (cfg.dualLayout){
+    spawnWave(hands[0].sx, hands[0].sy, 160, toGreen);
+    spawnWave(hands[1].sx, hands[1].sy, 160, toGreen);
+    spawnBurst(hands[0].sx, hands[0].sy, 32, toGreen);
+    spawnBurst(hands[1].sx, hands[1].sy, 32, toGreen);
+  } else {
+    spawnWave(midShield.sx, midShield.sy, Math.max(midShield.sr * 1.6, 170), toGreen);
+    spawnBurst(midShield.sx, midShield.sy, 48, toGreen);
+  }
+  playTimeStoneShift(toGreen);
+  showToast(toGreen ? '✦ Time Stone — Xanh lá!' : '✦ Eldritch — Vàng/Cam!');
+}
+function resetAllShields(fromPrayer = false){
+  const hadActive = hands[0].shieldOn || hands[1].shieldOn || comboState !== 'IDLE';
+  if (hadActive){
+    spawnBurst(hands[0].sx, hands[0].sy, 32, hands[0].colorMode === 'green');
+    spawnBurst(hands[1].sx, hands[1].sy, 32, hands[1].colorMode === 'green');
+    if (fromPrayer) spawnWave((hands[0].sx + hands[1].sx) * 0.5, (hands[0].sy + hands[1].sy) * 0.5, 190, 2);
+    playClosePortalSound();
+  }
+  prayerHoldMs = 0;
+  touchCount = 0;
+  touchActive = false;
+  touchReleased = false;
+  touchDebMs = 0;
+  lastTouchMs = 0;
+  openHoldMs = 0;
+  if (fromPrayer) prayerCooldownMs = 700;
+  energyArcAlpha = 0;
+  setCombo('IDLE');
+  for (let i = 0; i < 2; i++){
+    hands[i].shieldOn = false;
+    hands[i].colorMode = 'gold';
+    hands[i].fistArmed = false;
+    hands[i].fistHoldMs = 0;
+  }
+  setHum(false);
+  showToast(fromPrayer ? '✦ Đã chắp tay reset — đóng toàn bộ vòng!' : 'Đã đóng khiên và đặt lại về Bước 1.');
+}
+
+/* ============================================================================
+   DECOUPLED MEDIAPIPE AI LOOP
+   ============================================================================ */
+const FALLBACK_CONNECTIONS = [
+  {start:0,end:1},{start:1,end:2},{start:2,end:3},{start:3,end:4},
+  {start:0,end:5},{start:5,end:6},{start:6,end:7},{start:7,end:8},
+  {start:5,end:9},{start:9,end:10},{start:10,end:11},{start:11,end:12},
+  {start:9,end:13},{start:13,end:14},{start:14,end:15},{start:15,end:16},
+  {start:13,end:17},{start:17,end:18},{start:18,end:19},{start:19,end:20},
+  {start:0,end:17}
+];
+let cameraActive = false, handLandmarker = null, HandConnections = FALLBACK_CONNECTIONS;
+let activeDelegate = 'DEMO', mpLoading = false, lastVideoTime = -1, lastAiTs = 0;
+let aiCanvas = document.createElement('canvas');
+let aiCtx = aiCanvas.getContext('2d', { willReadFrequently: false });
+let aiInfCount = 0, aiHz = 0, prevAiTickMs = performance.now();
+
+async function createLandmarker(delegate){
+  // Khôi phục thứ tự tải CDN ổn định từ bản trước (@latest -> 0.10.14 -> 0.10.3)
+  let mp, ver = 'latest';
+  try {
+    mp = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.mjs');
+  } catch {
+    try {
+      ver = '0.10.14';
+      mp = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${ver}/vision_bundle.mjs`);
+    } catch {
+      ver = '0.10.3';
+      mp = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${ver}/vision_bundle.mjs`);
+    }
+  }
+  const { FilesetResolver, HandLandmarker } = mp;
+  HandConnections = HandLandmarker.HAND_CONNECTIONS || FALLBACK_CONNECTIONS;
+  const vision = await FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${ver}/wasm`);
+  return await HandLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+      delegate
+    },
+    runningMode: 'VIDEO',
+    numHands: 2,
+    minHandDetectionConfidence: 0.45,
+    minHandPresenceConfidence: 0.45,
+    minTrackingConfidence: 0.45
+  });
+}
+async function initAI(preferred = 'GPU'){
+  if (mpLoading) return;
+  mpLoading = true;
+  activeDelegate = 'LOADING';
+  try {
+    if (handLandmarker){ try { handLandmarker.close(); } catch {} handLandmarker = null; }
+    try {
+      handLandmarker = await createLandmarker(preferred);
+      activeDelegate = preferred;
+    } catch {
+      const fb = preferred === 'GPU' ? 'CPU' : 'GPU';
+      handLandmarker = await createLandmarker(fb);
+      activeDelegate = fb;
+    }
+    showToast(`MediaPipe 2 tay sẵn sàng (${activeDelegate}).`);
+  } catch {
+    handLandmarker = null;
+    activeDelegate = 'ERR';
+    dom.camErr.style.display = 'block';
+    dom.camErr.textContent = 'Không tải được mô hình AI MediaPipe (kiểm tra mạng/CDN). Đang giữ chế độ Demo.';
+  } finally {
+    mpLoading = false;
+  }
+}
+
+function runInferenceOnFrame(){
+  if (!cameraActive || !handLandmarker || dom.video.readyState < 2 || !dom.video.videoWidth) return;
+  const vw = dom.video.videoWidth, vh = dom.video.videoHeight;
+  let inputEl = dom.video;
+  if (cfg.aiMaxW > 0 && vw > cfg.aiMaxW){
+    const aw = cfg.aiMaxW;
+    const ah = Math.max(1, Math.round(vh * (aw / vw)));
+    if (aiCanvas.width !== aw || aiCanvas.height !== ah){ aiCanvas.width = aw; aiCanvas.height = ah; }
+    aiCtx.drawImage(dom.video, 0, 0, aw, ah);
+    inputEl = aiCanvas;
+  }
+  let ts = performance.now();
+  if (ts <= lastAiTs) ts = lastAiTs + 0.1;
+  lastAiTs = ts;
+  const dtAiMs = Math.min(120, Math.max(10, ts - prevAiTickMs));
+  prevAiTickMs = ts;
+  if (prayerCooldownMs > 0) prayerCooldownMs = Math.max(0, prayerCooldownMs - dtAiMs);
+
+  let res;
+  try { res = handLandmarker.detectForVideo(inputEl, ts); }
+  catch { if (activeDelegate === 'GPU') initAI('CPU'); return; }
+  aiInfCount++;
+
+  const lmList = res?.landmarks || [];
+  const worldList = res?.worldLandmarks || [];
+  const mirrored = !cfg.useBackCam;
+  const { scale, ox, oy } = calcCover(vw, vh, cw, ch);
+  const mapPt = p => ({
+    x: mirrored ? (cw - (ox + p.x * vw * scale)) : (ox + p.x * vw * scale),
+    y: oy + p.y * vh * scale
+  });
+
+  const cands = [];
+  for (let i = 0; i < lmList.length; i++){
+    const lm = lmList[i];
+    const scr = lm.map(mapPt);
+    const ax = 0.18 * scr[0].x + 0.19 * scr[5].x + 0.26 * scr[9].x + 0.19 * scr[13].x + 0.18 * scr[17].x;
+    const ay = 0.18 * scr[0].y + 0.19 * scr[5].y + 0.26 * scr[9].y + 0.19 * scr[13].y + 0.18 * scr[17].y;
+    const palmW = Math.hypot(scr[5].x - scr[17].x, scr[5].y - scr[17].y);
+    const palmH = Math.hypot(scr[0].x - scr[9].x, scr[0].y - scr[9].y);
+    const palmSpan = Math.max(palmW * 1.15, palmH, 28);
+    const roll = Math.atan2(scr[9].y - scr[0].y, scr[9].x - scr[0].x) + Math.PI * 0.5;
+    const tsx = Math.max(0.72, Math.min(1.0, (palmW / Math.max(palmH, 1)) * 1.05));
+    const tsy = Math.max(0.76, Math.min(1.0, 1.0 - Math.abs(Math.sin(roll)) * 0.12));
+    const cls = classifyHand(lm, worldList[i]);
+    cands.push({ ax, ay, palmSpan, roll, tsx, tsy, cls, scr });
+  }
+
+  // Nearest-anchor matching to avoid L/R swapping
+  const used = [false, false];
+  for (let c = 0; c < cands.length; c++){
+    const cd = cands[c];
+    let best = -1, bestD = Infinity;
+    for (let s = 0; s < 2; s++){
+      if (used[s] || !hands[s].seen) continue;
+      const d = Math.hypot(hands[s].tx - cd.ax, hands[s].ty - cd.ay);
+      if (d < bestD){ bestD = d; best = s; }
+    }
+    if (best === -1){
+      best = cd.ax < cw * 0.5 ? 0 : 1;
+      if (used[best]) best = best === 0 ? 1 : 0;
+    }
+    used[best] = true;
+    const h = hands[best];
+    h.seen = true; h.lastSeenAt = ts;
+    h.tx = cd.ax; h.ty = cd.ay;
+    h.palmSpan = cd.palmSpan;
+    h.tr = cd.palmSpan * 0.5 * cfg.scaleMult;
+    h.troll = cd.roll; h.tsx = cd.tsx; h.tsy = cd.tsy;
+    h.pose = cd.cls.pose; h.extCount = cd.cls.extCount; h.states = cd.cls.states;
+    h.screenLM = cd.scr;
+  }
+  for (let s = 0; s < 2; s++){
+    if (!used[s] && ts - hands[s].lastSeenAt > 300){
+      hands[s].seen = false; hands[s].pose = 'NEUTRAL'; hands[s].extCount = 0;
+      hands[s].states = [false, false, false, false, false];
+      hands[s].screenLM = null; hands[s].fistHoldMs = 0;
+    }
+  }
+
+  const h0 = hands[0], h1 = hands[1];
+  const bothSeen = h0.seen && h1.seen;
+  prayerDetected = false;
+
+  // Priority 1: Prayer Pose Reset (before combo / directMode / Time Stone!)
+  if (bothSeen){
+    const palmScale = (h0.palmSpan + h1.palmSpan) * 0.5;
+    if (checkPrayerPose(h0, h1, palmScale)){
+      prayerDetected = true;
+      openHoldMs = 0;
+      const hasActive = h0.shieldOn || h1.shieldOn || comboState !== 'IDLE';
+      if (hasActive && prayerCooldownMs <= 0){
+        prayerHoldMs += dtAiMs;
+        if (prayerHoldMs >= PRAYER_RESET_MS){
+          resetAllShields(true);
+          return;
+        }
+      } else {
+        prayerHoldMs = 0;
+      }
+    } else {
+      prayerHoldMs = Math.max(0, prayerHoldMs - dtAiMs * 0.6);
+    }
+
+    // Priority 2: Đổi giữa 1 vòng & 2 vòng bằng số lần chạm (hysteresis chặt, chống nhảy đúp)
+    const d = Math.hypot(h0.tx - h1.tx, h0.ty - h1.ty);
+    const bothFist = h0.pose === 'FIST' && h1.pose === 'FIST';
+    const bothOpen = h0.pose === 'OPEN' && h1.pose === 'OPEN';
+    const isBumpPose = !prayerDetected && (bothFist || (h0.extCount <= 1 && h1.extCount <= 1));
+    const sens = cfg.distSens;
+    const touchDist = 1.38 * sens * palmScale;   // Phải chạm sát thật sự
+    const releaseDist = 1.72 * sens * palmScale; // Phải tách rõ mới đếm lần tiếp theo
+
+    if (!cfg.directMode && !prayerDetected && prayerHoldMs < 60){
+      if ((comboState === 'STEP_1_DONE' || comboState === 'STEP_2_DONE') && cfg.comboTimeoutMs > 0){
+        if (ts - stepStartMs >= cfg.comboTimeoutMs){
+          touchCount = 0; touchActive = false; touchReleased = false; touchDebMs = 0; openHoldMs = 0;
+          setCombo('IDLE');
+          showToast('Hết thời gian chờ — chạm lại từ đầu.');
+        }
+      }
+
+      if (comboState === 'IDLE'){
+        if (isBumpPose && d < touchDist){
+          touchDebMs += dtAiMs;
+          if (touchDebMs >= TOUCH_DEB_MS) triggerB1();
+        } else {
+          touchDebMs = Math.max(0, touchDebMs - dtAiMs);
+        }
+      } else if (comboState === 'STEP_1_DONE'){
+        // Mở khóa lần chạm thứ 2 chỉ khi đã tách đủ xa hoặc qua thời gian tối thiểu
+        if (touchActive && (ts - lastTouchMs) >= MIN_RELEASE_MS &&
+            (d > releaseDist || (h0.extCount >= 2 && h1.extCount >= 2 && d > 1.50 * sens * palmScale))){
+          touchActive = false;
+          touchReleased = true;
+          touchDebMs = 0;
+        }
+        if (bothOpen && (ts - lastTouchMs) >= MIN_RELEASE_MS && d > 0.90 * palmScale){
+          touchDebMs = 0;
+          openHoldMs += dtAiMs;
+          if (openHoldMs >= OPEN_SINGLE_CONFIRM_MS) triggerB3(false); // 1 lần chạm → 1 vòng giữa
+        } else {
+          openHoldMs = Math.max(0, openHoldMs - dtAiMs * 0.8);
+          if (touchReleased && isBumpPose && d < touchDist){
+            touchDebMs += dtAiMs;
+            if (touchDebMs >= TOUCH_DEB_MS) triggerB2(); // 2 lần chạm → chuẩn bị 2 vòng tay
+          } else if (!isBumpPose || d >= touchDist){
+            touchDebMs = Math.max(0, touchDebMs - dtAiMs);
+          }
+        }
+      } else if (comboState === 'STEP_2_DONE'){
+        if (bothOpen && (ts - lastTouchMs) >= 140 && d > 0.90 * palmScale){
+          openHoldMs += dtAiMs;
+          if (openHoldMs >= OPEN_DUAL_CONFIRM_MS) triggerB3(true); // 2 lần chạm → 2 vòng tay
+        } else {
+          openHoldMs = Math.max(0, openHoldMs - dtAiMs * 0.8);
+        }
+      }
+    }
+  } else {
+    touchDebMs = 0;
+    openHoldMs = Math.max(0, openHoldMs - dtAiMs * 0.8);
+    prayerHoldMs = Math.max(0, prayerHoldMs - dtAiMs * 0.5);
+  }
+
+  // Priority 3: Direct Open Mode & Independent Time Stone Fist Color Shift
+  for (let i = 0; i < 2; i++){
+    const h = hands[i];
+    if (!h.seen || prayerDetected){ h.fistHoldMs = 0; continue; }
+    if (cfg.directMode && h.pose === 'OPEN'){
+      if (!h.shieldOn){ h.shieldOn = true; h.fistArmed = true; spawnWave(h.sx, h.sy, 140, h.colorMode === 'green'); }
+    }
+    if (h.shieldOn && (cfg.directMode || comboState === 'ACTIVE')){
+      if (h.pose === 'OPEN' || h.extCount >= 3){
+        h.fistArmed = true;
+        h.fistHoldMs = 0;
+      } else if (h.pose === 'FIST' && h.fistArmed){
+        h.fistHoldMs += dtAiMs;
+        if (h.fistHoldMs >= FIST_SHIFT_MS){
+          h.fistArmed = false;
+          h.fistHoldMs = 0;
+          shiftHandColor(i);
+        }
+      } else {
+        h.fistHoldMs = Math.max(0, h.fistHoldMs - dtAiMs);
+      }
+    }
+  }
+}
+
+function scheduleNextAiFrame(){
+  if (!cameraActive) return;
+  if (typeof dom.video.requestVideoFrameCallback === 'function'){
+    dom.video.requestVideoFrameCallback(() => {
+      runInferenceOnFrame();
+      scheduleNextAiFrame();
+    });
+  } else {
+    setTimeout(() => {
+      if (dom.video.currentTime !== lastVideoTime){
+        lastVideoTime = dom.video.currentTime;
+        runInferenceOnFrame();
+      }
+      scheduleNextAiFrame();
+    }, 16);
+  }
+}
+
+async function startCamera(){
+  dom.camErr.style.display = 'none';
+  const inIframe = checkInIframe();
+  const policyBlocked = isCamPolicyBlocked();
+  const isGSites = /sites\.google\.com/i.test(document.referrer || '') || /googleusercontent\.com/i.test(location.hostname);
+
+  if (policyBlocked || isGSites){
+    dom.camErr.style.display = 'block';
+    dom.camErr.textContent = 'Khung nhúng hiện tại (Google Sites / iframe) đã khóa quyền camera ở cấp trình duyệt. Code bên trong không thể tự mở khóa — hãy đưa file index.html lên Netlify Drop hoặc GitHub Pages.';
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia){
+    dom.camErr.style.display = 'block';
+    dom.camErr.textContent = 'Trình duyệt không hỗ trợ API camera hoặc trang chưa chạy qua HTTPS/localhost.';
+    return;
+  }
+  try {
+    if (dom.video.srcObject) dom.video.srcObject.getTracks().forEach(t => t.stop());
+    const facing = cfg.useBackCam ? 'environment' : 'user';
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+    } catch (e1){
+      if (e1 && (e1.name === 'OverconstrainedError' || e1.name === 'ConstraintNotSatisfiedError' || e1.name === 'TypeError')){
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      } else {
+        throw e1;
+      }
+    }
+    dom.video.srcObject = stream;
+    await dom.video.play();
+    cameraActive = true;
+    dom.demoBanner.style.display = 'none';
+    dom.btnCam.classList.add('on');
+    dom.btnCam.textContent = 'Tắt camera';
+    resetAllShields(false);
+    initAI('GPU');
+    scheduleNextAiFrame();
+  } catch (err){
+    const name = err?.name || 'Error';
+    dom.camErr.style.display = 'block';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError'){
+      dom.camErr.textContent = inIframe
+        ? `Camera bị chặn (${name}): trang đang nằm trong iframe không cấp allow="camera" (ví dụ Google Sites). Hãy xuất trực tiếp lên Netlify Drop / GitHub Pages.`
+        : `Camera bị từ chối (${name}): hãy bấm biểu tượng ổ khóa cạnh thanh địa chỉ Cốc Cốc/Chrome → Camera → Cho phép rồi tải lại trang.`;
+    } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError'){
+      dom.camErr.textContent = `Không tìm thấy webcam/camera (${name}) trên thiết bị.`;
+    } else if (name === 'NotReadableError' || name === 'TrackStartError'){
+      dom.camErr.textContent = `Camera đang bị ứng dụng khác chiếm dụng hoặc phần mềm diệt virus chặn (${name}). Hãy tắt Zalo/Meet/Zoom rồi thử lại.`;
+    } else {
+      dom.camErr.textContent = `Không mở được camera (${name}: ${err?.message || 'lỗi không xác định'}). Đang giữ chế độ Demo.`;
+    }
+  }
+}
+function stopCamera(){
+  if (dom.video.srcObject){
+    dom.video.srcObject.getTracks().forEach(t => t.stop());
+    dom.video.srcObject = null;
+  }
+  cameraActive = false;
+  activeDelegate = 'DEMO';
+  aiHz = 0; prayerDetected = false; prayerHoldMs = 0;
+  dom.demoBanner.style.display = 'flex';
+  dom.btnCam.classList.remove('on');
+  dom.btnCam.textContent = 'Bật camera';
+  triggerB3(cfg.dualLayout);
+}
+
+/* ---------- Interactive Demo Mode (Drag + Fist Time Stone + Close-to-Reset) ---------- */
+let dragIdx = -1;
+const demoBase = [{ x: 0.28, y: 0.56 }, { x: 0.72, y: 0.56 }];
+const demoFist = [false, false];
+
+function syncDemoBtns(){
+  dom.demoPoseL.textContent = demoFist[0] ? 'Trái: Nắm (Xanh)' : 'Trái: Ngửa';
+  dom.demoPoseL.classList.toggle('fist', demoFist[0]);
+  dom.demoPoseR.textContent = demoFist[1] ? 'Phải: Nắm (Xanh)' : 'Phải: Ngửa';
+  dom.demoPoseR.classList.toggle('fist', demoFist[1]);
+}
+dom.demoPoseL.onclick = () => {
+  demoFist[0] = !demoFist[0];
+  syncDemoBtns();
+  if (!cameraActive && comboState === 'ACTIVE') shiftHandColor(0);
+};
+dom.demoPoseR.onclick = () => {
+  demoFist[1] = !demoFist[1];
+  syncDemoBtns();
+  if (!cameraActive && comboState === 'ACTIVE') shiftHandColor(1);
+};
+dom.canvas.addEventListener('pointerdown', e => {
+  if (cameraActive) return;
+  const d0 = Math.hypot(e.clientX - hands[0].sx, e.clientY - hands[0].sy);
+  const d1 = Math.hypot(e.clientX - hands[1].sx, e.clientY - hands[1].sy);
+  if (d0 < 170 || d1 < 170){
+    dragIdx = d0 <= d1 ? 0 : 1;
+    dom.canvas.classList.add('grabbing');
+  }
+});
+dom.canvas.addEventListener('pointermove', e => {
+  if (dragIdx === -1 || cameraActive) return;
+  demoBase[dragIdx].x = Math.max(0.06, Math.min(0.94, e.clientX / cw));
+  demoBase[dragIdx].y = Math.max(0.14, Math.min(0.86, e.clientY / ch));
+});
+window.addEventListener('pointerup', () => { dragIdx = -1; dom.canvas.classList.remove('grabbing'); });
+
+/* ---------- Drawing Helpers (Zero shadowBlur!) ---------- */
+function drawRoundRect(x, y, w, h, r){
+  if (typeof ctx.roundRect === 'function'){ ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+  else { ctx.beginPath(); ctx.rect(x, y, w, h); }
+}
+function drawStylizedHand(h, isLeft, isFist){
+  const r = h.sr * 0.42;
+  ctx.save();
+  ctx.translate(h.sx, h.sy);
+  ctx.rotate(h.sroll);
+  const isG = h.colorMode === 'green';
+  ctx.fillStyle = isG ? 'rgba(56,239,125,0.12)' : 'rgba(255,190,120,0.12)';
+  ctx.strokeStyle = isG ? 'rgba(56,239,125,0.40)' : 'rgba(255,180,90,0.36)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(0, r * 0.1, r * 0.52, r * 0.56, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (!isFist){
+    const angles = isLeft ? [-1.05, -0.45, 0, 0.42, 0.88] : [-0.88, -0.42, 0, 0.45, 1.05];
+    const lens = [0.72, 0.96, 1.08, 0.96, 0.76];
+    for (let i = 0; i < 5; i++){
+      ctx.save(); ctx.rotate(angles[i]);
+      drawRoundRect(-r * 0.10, -r * (0.45 + lens[i] * 0.65), r * 0.20, r * lens[i] * 0.68, r * 0.1);
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+function drawShieldAt(x, y, rad, sx, sy, roll, alpha, isGreen, flash){
+  if (alpha <= 0.02 || rad <= 4) return;
+  const d = rad * 2;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(roll);
+  ctx.scale(sx, sy);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = Math.min(1, alpha * 0.90);
+  if (useCustomShield && customGoldSprite){
+    ctx.rotate(customAngle);
+    ctx.drawImage(isGreen ? (customGreenSprite || customGoldSprite) : customGoldSprite, -rad, -rad, d, d);
+  } else {
+    const layers = isGreen ? mandalaGreen : mandalaGold;
+    for (let i = 0; i < layers.length; i++){
+      ctx.save();
+      ctx.rotate(layerAngles[i]);
+      ctx.drawImage(layers[i], -rad, -rad, d, d);
+      ctx.restore();
+    }
+  }
+  if (flash > 0.01){
+    ctx.globalAlpha = flash * 0.65;
+    ctx.fillStyle = isGreen ? '#38ef7d' : '#ffe27a';
+    ctx.beginPath();
+    ctx.arc(0, 0, rad * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function drawEnergyArc(h0, h1, alpha, count){
+  if (alpha <= 0.02) return;
+  const mx = (h0.sx + h1.sx) * 0.5, my = (h0.sy + h1.sy) * 0.5;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = alpha * 0.82;
+  ctx.strokeStyle = count >= 2 ? '#ffe27a' : '#ff9f1c';
+  ctx.lineWidth = count >= 2 ? 3.5 : 2.6;
+  ctx.beginPath();
+  ctx.moveTo(h0.sx, h0.sy);
+  ctx.quadraticCurveTo(mx, my - 22 * Math.sin(performance.now() * 0.018), h1.sx, h1.sy);
+  ctx.stroke();
+
+  if (count > 0){
+    const r = 28;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = 'rgba(18,12,24,0.88)';
+    ctx.strokeStyle = count >= 2 ? '#ffe27a' : '#ff9f1c';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(mx, my, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = count >= 2 ? '#fff9dc' : '#ffd280';
+    ctx.font = 'bold 16px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`×${count}`, mx, my - 4);
+    ctx.font = 'bold 9.5px system-ui,sans-serif';
+    ctx.fillText(count >= 2 ? '2 vòng' : '1 vòng', mx, my + 12);
+  }
+  ctx.restore();
+}
+function drawPrayerCountdown(mx, my, progress, idleConfirmed){
+  ctx.save();
+  ctx.translate(mx, my);
+  ctx.globalCompositeOperation = 'lighter';
+  if (idleConfirmed){
+    ctx.strokeStyle = 'rgba(124,246,255,0.8)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#c7fbff';
+    ctx.font = 'bold 13px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('✦ Chắp tay — Đã reset (Bước 1)', 0, 82);
+  } else {
+    const r = 64 - progress * 22;
+    ctx.strokeStyle = 'rgba(124,246,255,0.3)';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#7cf6ff';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, 0, r, -Math.PI * 0.5, -Math.PI * 0.5 + progress * Math.PI * 2); ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#e4fdff';
+    ctx.font = 'bold 13px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Giữ chắp tay để reset...', 0, r + 26);
+  }
+  ctx.restore();
+}
+function drawSkeleton(h){
+  if (!h.screenLM || !HandConnections) return;
+  const s = h.screenLM;
+  ctx.save();
+  ctx.strokeStyle = h.colorMode === 'green' ? '#38ef7d' : (h.pose === 'OPEN' ? '#ffe27a' : '#ff7847');
+  ctx.lineWidth = 2;
+  for (let i = 0; i < HandConnections.length; i++){
+    const c = HandConnections[i];
+    ctx.beginPath(); ctx.moveTo(s[c.start].x, s[c.start].y); ctx.lineTo(s[c.end].x, s[c.end].y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ============================================================================
+   UNTHROTTLED 100-144+ FPS RENDER LOOP & THROTTLED HUD
+   ============================================================================ */
+let lastTs = performance.now();
+let rFrames = 0, lastHudTick = performance.now(), renderFps = 0;
+let prevHudSig = '';
+
+function updateHUD(now){
+  if (now - lastHudTick < 220) return;
+  const elapsed = (now - lastHudTick) / 1000;
+  renderFps = Math.round(rFrames / elapsed);
+  aiHz = Math.round(aiInfCount / elapsed);
+  rFrames = 0; aiInfCount = 0; lastHudTick = now;
+
+  const midDiam = Math.round(midShield.sr * 2);
+  const sig = `${renderFps}|${aiHz}|${activeDelegate}|${comboState}|${touchCount}|${cfg.directMode}|${cfg.dualLayout}|${prayerDetected}|${prayerHoldMs>0}|${hands[0].pose}${hands[0].extCount}${hands[0].colorMode}|${hands[1].pose}${hands[1].extCount}${hands[1].colorMode}|${cfg.dualLayout?0:midDiam}`;
+  if (sig === prevHudSig) return;
+  prevHudSig = sig;
+
+  dom.fpsTxt.textContent = `Render: ${renderFps} FPS`;
+  dom.fpsTxt.className = renderFps >= 95 ? '' : (renderFps >= 60 ? 'warn' : 'err');
+  dom.stDot.className = 'dot ' + (renderFps >= 95 ? 'ok' : (renderFps >= 60 ? 'warn' : 'err'));
+  dom.aiTxt.textContent = `AI: ${aiHz} Hz`;
+  dom.delTxt.textContent = activeDelegate;
+
+  const setHandUI = (lbl, pips, col, h) => {
+    const t = prayerDetected ? 'CHẮP TAY' : (h.pose === 'OPEN' ? 'NGỬA' : (h.pose === 'FIST' ? 'NẮM' : 'TRUNG TÍNH'));
+    lbl.textContent = `${t} (${h.extCount}/5)`;
+    lbl.className = 'hLbl ' + (prayerDetected ? 'pray' : (h.pose === 'OPEN' ? 'open' : (h.pose === 'FIST' ? 'fist' : '')));
+    for (let i = 0; i < 5; i++) pips[i].classList.toggle('on', !!h.states[i]);
+    col.textContent = h.colorMode === 'green' ? 'Xanh lá' : 'Vàng';
+    col.classList.toggle('green', h.colorMode === 'green');
+  };
+  setHandUI(dom.lblL, dom.pipsL, dom.colL, hands[0]);
+  setHandUI(dom.lblR, dom.pipsR, dom.colR, hands[1]);
+
+  dom.btnPrayer.classList.toggle('on', prayerDetected || prayerHoldMs > 0);
+  const anyGreen = hands[0].colorMode === 'green' || hands[1].colorMode === 'green';
+  dom.btnColor.classList.toggle('gold', anyGreen);
+  dom.statusPill.className = prayerDetected ? 'cyan' : (anyGreen ? 'green' : '');
+
+  if (prayerDetected && comboState === 'IDLE' && !hands[0].shieldOn && !hands[1].shieldOn){
+    dom.statusPill.textContent = '✦ Chắp tay — Đã reset (Bước 1)';
+  } else if (prayerHoldMs > 0){
+    dom.statusPill.textContent = '✦ Giữ chắp tay 350ms để Reset & đóng vòng...';
+  } else if (!cfg.dualLayout && comboState === 'ACTIVE'){
+    dom.statusPill.textContent = anyGreen
+      ? `✦ 1 vòng giữa (Xanh lá · ~${midDiam}px) — kéo 2 tay để chỉnh to nhỏ`
+      : `✦ 1 vòng giữa (~${midDiam}px) — kéo 2 tay để chỉnh to nhỏ`;
+  } else if (cfg.directMode){
+    dom.statusPill.textContent = anyGreen
+      ? '✦ Time Stone — Xanh lá! (Nắm/xòe lại để đổi Vàng)'
+      : '✦ Mở thẳng 2 tay — nắm tay >120ms để chuyển Xanh lá!';
+  } else if (comboState === 'STEP_1_DONE'){
+    dom.statusPill.textContent = '✦ Đã chạm ×1! Ngửa 2 tay → 1 vòng giữa · Tách ra chạm ×2 → 2 vòng tay';
+  } else if (comboState === 'STEP_2_DONE'){
+    dom.statusPill.textContent = '✦ Đã chạm ×2! Ngửa cả 2 tay → mở 2 vòng tay!';
+  } else {
+    dom.statusPill.textContent = comboState === 'ACTIVE'
+      ? (anyGreen ? '✦ Time Stone — Xanh lá! Chắp tay để Reset' : '✦ Khiên đang kích hoạt — nắm tay chuyển Xanh lá · Chắp tay để Reset')
+      : '✦ Chạm 1 lần + ngửa → 1 vòng giữa · Chạm 2 lần + ngửa → 2 vòng tay';
+  }
+}
+
+function render(now){
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001));
+  lastTs = now;
+  rFrames++;
+
+  const spd = cfg.spinSpeed * dt;
+  for (let i = 0; i < 6; i++) layerAngles[i] += layerSpeeds[i] * spd;
+  customAngle += 0.34 * spd;
+  energyArcAlpha = Math.max(0, energyArcAlpha - dt * 1.4);
+
+  // Demo mode live drifting targets & drag-close reset test
+  if (!cameraActive){
+    const t = now * 0.001;
+    hands[0].seen = hands[1].seen = true;
+    for (let i = 0; i < 2; i++){
+      hands[i].pose = demoFist[i] ? 'FIST' : 'OPEN';
+      hands[i].extCount = demoFist[i] ? 0 : 5;
+      hands[i].states = demoFist[i] ? [false, false, false, false, false] : [true, true, true, true, true];
+    }
+    hands[0].tx = cw * demoBase[0].x + Math.sin(t * 1.1) * 8;
+    hands[0].ty = ch * demoBase[0].y + Math.cos(t * 0.85) * 7;
+    hands[1].tx = cw * demoBase[1].x + Math.cos(t * 1.05) * 8;
+    hands[1].ty = ch * demoBase[1].y + Math.sin(t * 0.9) * 7;
+    const baseR = Math.min(cw, ch) * 0.082 * cfg.scaleMult;
+    hands[0].tr = hands[1].tr = baseR;
+    hands[0].troll = Math.sin(t * 0.85) * 0.12;
+    hands[1].troll = -Math.sin(t * 0.85) * 0.12;
+    hands[0].tsx = 0.88 + Math.sin(t * 0.7) * 0.05;
+    hands[1].tsx = 0.88 + Math.cos(t * 0.7) * 0.05;
+    hands[0].tsy = hands[1].tsy = 0.95;
+
+    if (prayerCooldownMs > 0) prayerCooldownMs = Math.max(0, prayerCooldownMs - dt * 1000);
+    const demoD = Math.hypot(hands[0].tx - hands[1].tx, hands[0].ty - hands[1].ty);
+    if (!demoFist[0] && !demoFist[1] && demoD < 105){
+      prayerDetected = true;
+      if (comboState !== 'IDLE' && prayerCooldownMs <= 0){
+        prayerHoldMs += dt * 1000;
+        if (prayerHoldMs >= PRAYER_RESET_MS) resetAllShields(true);
+      }
+    } else {
+      prayerDetected = false;
+      prayerHoldMs = Math.max(0, prayerHoldMs - dt * 1000 * 1.2);
+    }
+  }
+
+  // Smooth hand coordinates & shield fade/scale
+  const k = 1 - Math.exp(-cfg.smoothSpeed * dt);
+  for (let i = 0; i < 2; i++){
+    const h = hands[i];
+    h.sx += (h.tx - h.sx) * k;
+    h.sy += (h.ty - h.sy) * k;
+    h.sr += (h.tr - h.sr) * k;
+    h.sroll += (h.troll - h.sroll) * k;
+    h.ssx += (h.tsx - h.ssx) * k;
+    h.ssy += (h.tsy - h.ssy) * k;
+    h.flashAlpha = Math.max(0, h.flashAlpha - dt * 2.8);
+
+    const want = h.seen && (cfg.directMode ? h.shieldOn : comboState === 'ACTIVE');
+    h.shieldAlpha += ((want ? 1 : 0) - h.shieldAlpha) * Math.min(1, dt * (want ? 11 : 7));
+    h.shieldScale += ((want ? 1 : 0.06) - h.shieldScale) * Math.min(1, dt * (want ? 12 : 8));
+  }
+
+  // Combo timeout bar update
+  if (!cfg.directMode && (comboState === 'STEP_1_DONE' || comboState === 'STEP_2_DONE') && cfg.comboTimeoutMs > 0){
+    const rem = Math.max(0, 1 - (now - stepStartMs) / cfg.comboTimeoutMs);
+    if (comboState === 'STEP_1_DONE'){
+      dom.bar2.style.width = (rem * 100) + '%';
+      dom.bar3.style.width = (rem * 100) + '%';
+    } else {
+      dom.bar3.style.width = (rem * 100) + '%';
+    }
+  }
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // Background
+  if (cameraActive && dom.video.readyState >= 2 && dom.video.videoWidth > 0){
+    const { ox, oy, drawW, drawH } = calcCover(dom.video.videoWidth, dom.video.videoHeight, cw, ch);
+    ctx.save();
+    if (!cfg.useBackCam){
+      ctx.translate(cw, 0); ctx.scale(-1, 1);
+      ctx.drawImage(dom.video, cw - ox - drawW, oy, drawW, drawH);
+    } else {
+      ctx.drawImage(dom.video, ox, oy, drawW, drawH);
+    }
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#08060d';
+    ctx.fillRect(0, 0, cw, ch);
+    drawStylizedHand(hands[0], true, demoFist[0]);
+    drawStylizedHand(hands[1], false, demoFist[1]);
+  }
+
+  // Step 1 / Step 2 energy arc with live tap count badge
+  if (comboState === 'STEP_1_DONE' || comboState === 'STEP_2_DONE'){
+    drawEnergyArc(hands[0], hands[1], Math.max(0.55, energyArcAlpha), touchCount);
+  }
+
+  // Optional hand skeleton
+  if (cameraActive && cfg.showSkeleton){
+    drawSkeleton(hands[0]);
+    drawSkeleton(hands[1]);
+  }
+
+  // Draw Shields
+  if (cfg.dualLayout){
+    for (let i = 0; i < 2; i++){
+      const h = hands[i];
+      if (h.shieldAlpha > 0.02){
+        const isG = h.colorMode === 'green';
+        drawShieldAt(h.sx, h.sy, h.sr * h.shieldScale, h.ssx, h.ssy, h.sroll, h.shieldAlpha, isG, h.flashAlpha);
+        if (h.shieldAlpha > 0.4 && Math.random() < 0.72){
+          spawnRimSparks(h.sx, h.sy, h.sr * h.shieldScale * 0.96, h.ssx, h.ssy, h.sroll, 1, isG);
+        }
+      }
+    }
+  } else {
+    const mx = (hands[0].sx + hands[1].sx) * 0.5;
+    const my = (hands[0].sy + hands[1].sy) * 0.5;
+    const hd = Math.hypot(hands[1].sx - hands[0].sx, hands[1].sy - hands[0].sy);
+    const targetR = Math.max(40, Math.min(Math.min(cw, ch) * 0.58, hd * 0.52 * (cfg.scaleMult / 2.65)));
+    const targetRoll = Math.atan2(hands[1].sy - hands[0].sy, hands[1].sx - hands[0].sx);
+    if (!midShield.initialized){
+      midShield.sx = mx; midShield.sy = my; midShield.sr = targetR; midShield.sroll = targetRoll; midShield.initialized = true;
+    } else {
+      midShield.sx += (mx - midShield.sx) * k;
+      midShield.sy += (my - midShield.sy) * k;
+      midShield.sr += (targetR - midShield.sr) * k;
+      midShield.sroll += (targetRoll - midShield.sroll) * k * 0.65;
+    }
+    const ma = Math.max(hands[0].shieldAlpha, hands[1].shieldAlpha);
+    const ms = Math.max(hands[0].shieldScale, hands[1].shieldScale);
+    if (ma > 0.02){
+      const isG = hands[0].colorMode === 'green' || hands[1].colorMode === 'green';
+      const mf = Math.max(hands[0].flashAlpha, hands[1].flashAlpha);
+      // Anchor beams from both palms to ring edge
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = isG ? 'rgba(56,239,125,0.48)' : 'rgba(255,190,70,0.48)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(hands[0].sx, hands[0].sy); ctx.lineTo(midShield.sx, midShield.sy);
+      ctx.moveTo(hands[1].sx, hands[1].sy); ctx.lineTo(midShield.sx, midShield.sy);
+      ctx.stroke();
+      ctx.restore();
+
+      drawShieldAt(midShield.sx, midShield.sy, midShield.sr * ms, 1, 1, midShield.sroll, ma, isG, mf);
+      if (ma > 0.4) spawnRimSparks(midShield.sx, midShield.sy, midShield.sr * ms * 0.96, 1, 1, midShield.sroll, 2, isG);
+    }
+  }
+
+  // Prayer Reset countdown ring
+  if (prayerHoldMs > 0 || (prayerDetected && comboState === 'IDLE' && !hands[0].shieldOn && !hands[1].shieldOn)){
+    const pmx = (hands[0].sx + hands[1].sx) * 0.5;
+    const pmy = (hands[0].sy + hands[1].sy) * 0.5;
+    drawPrayerCountdown(pmx, pmy, Math.min(1, prayerHoldMs / PRAYER_RESET_MS), prayerHoldMs <= 0);
+  }
+
+  updateAndDrawWaves(dt);
+  updateAndDrawParticles(dt);
+  updateHUD(now);
+  requestAnimationFrame(render);
+}
+
+/* ---------- Video Recording ---------- */
+let recorder = null, recChunks = [];
+function toggleRec(){
+  if (recorder){ recorder.stop(); return; }
+  if (!window.MediaRecorder || !dom.canvas.captureStream){ showToast('Trình duyệt không hỗ trợ quay video.'); return; }
+  try {
+    recChunks = [];
+    const mime = MediaRecorder.isTypeSupported?.('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+    recorder = new MediaRecorder(dom.canvas.captureStream(60), { mimeType: mime });
+    recorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
+    recorder.onstop = () => {
+      const url = URL.createObjectURL(new Blob(recChunks, { type: mime }));
+      dom.btnDl.style.display = 'inline-block';
+      dom.btnDl.onclick = () => { const a = document.createElement('a'); a.href = url; a.download = 'doctor_strange_ar.webm'; a.click(); };
+      dom.btnRec.classList.remove('on'); dom.btnRec.textContent = 'Quay video';
+      recorder = null;
+      showToast('Đã quay xong! Bấm "Tải video (.webm)" góc trên phải.');
+    };
+    recorder.start();
+    dom.btnRec.classList.add('on'); dom.btnRec.textContent = 'Dừng quay';
+    showToast('Đang quay video 60fps...');
+  } catch { showToast('Không quay được video.'); }
+}
+
+/* ---------- Wire UI Controls ---------- */
+dom.btnCam.onclick = () => cameraActive ? stopCamera() : startCamera();
+dom.bannerCamBtn.onclick = startCamera;
+dom.btnLayout.onclick = () => {
+  cfg.dualLayout = !cfg.dualLayout;
+  midShield.initialized = false;
+  syncLayoutBtn();
+  if (comboState === 'ACTIVE') setCombo('ACTIVE');
+  showToast(cfg.dualLayout
+    ? 'Chế độ 2 vòng: mỗi tay giữ 1 khiên riêng.'
+    : 'Chế độ 1 vòng: đưa 2 tay ra xa để phóng to, lại gần để thu nhỏ!');
+};
+dom.btnMode.onclick = () => {
+  cfg.directMode = !cfg.directMode;
+  dom.btnMode.textContent = cfg.directMode ? 'Mở thẳng 2 tay' : 'Combo 3 bước';
+  dom.btnMode.classList.toggle('on', cfg.directMode);
+  dom.comboPill.style.display = cfg.directMode ? 'none' : 'flex';
+  showToast(cfg.directMode
+    ? 'Mở thẳng 2 tay: xòe tay mở vòng, nắm tay >120ms chuyển Xanh lá!'
+    : 'Chạm 1 lần + ngửa → 1 vòng · Chạm 2 lần + ngửa → 2 vòng.');
+};
+dom.btnColor.onclick = toggleBothColors;
+dom.btnB1.onclick = triggerB1;
+dom.btnB2.onclick = triggerB2;
+dom.btnB3.onclick = () => triggerB3();
+dom.btnPrayer.onclick = () => resetAllShields(true);
+dom.btnClose.onclick = () => resetAllShields(false);
+dom.btnUpload.onclick = () => dom.imgInput.click();
+dom.imgInput.onchange = e => { if (e.target.files?.[0]) loadCustomImage(e.target.files[0]); e.target.value = ''; };
+dom.btnProc.onclick = () => { useCustomShield = false; dom.btnProc.style.display = 'none'; showToast('Đã quay lại vòng vẽ tay 6 lớp.'); };
+dom.btnRec.onclick = toggleRec;
+dom.btnSet.onclick = () => dom.settings.classList.toggle('open');
+dom.btnSetX.onclick = () => dom.settings.classList.remove('open');
+
+dom.optPerf.onchange = e => { cfg.perf100 = e.target.checked; resizeCanvas(); bakeAllSprites(); };
+dom.optAiW.onchange = e => { cfg.aiMaxW = parseInt(e.target.value, 10); };
+dom.optScale.oninput = e => { cfg.scaleMult = parseFloat(e.target.value); dom.valScale.textContent = cfg.scaleMult.toFixed(2) + '×'; };
+dom.optDistSens.oninput = e => { cfg.distSens = parseFloat(e.target.value); dom.valDistSens.textContent = cfg.distSens.toFixed(2) + '×'; };
+dom.optSpeed.oninput = e => { cfg.spinSpeed = parseFloat(e.target.value); dom.valSpeed.textContent = cfg.spinSpeed.toFixed(1) + '×'; };
+dom.optSparks.oninput = e => { cfg.sparkBudget = parseInt(e.target.value, 10); dom.valSparks.textContent = cfg.sparkBudget; };
+dom.optSmooth.oninput = e => { cfg.smoothSpeed = parseInt(e.target.value, 10); dom.valSmooth.textContent = cfg.smoothSpeed; };
+dom.optTimeout.onchange = e => { cfg.comboTimeoutMs = parseInt(e.target.value, 10); };
+dom.optFlipCam.onchange = e => { cfg.useBackCam = e.target.checked; if (cameraActive) startCamera(); };
+dom.optSkel.onchange = e => { cfg.showSkeleton = e.target.checked; };
+dom.optSound.onchange = e => { cfg.sound = e.target.checked; if (!cfg.sound) setHum(false); };
+
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === '1') triggerB1();
+  else if (k === '2') triggerB2();
+  else if (k === '3') triggerB3();
+  else if (k === ' '){ e.preventDefault(); comboState === 'ACTIVE' ? resetAllShields(false) : triggerB3(); }
+  else if (k === 'g') toggleBothColors();
+  else if (k === 'r') resetAllShields(true);
+  else if (k === 'm') dom.btnMode.click();
+  else if (k === 'l') dom.btnLayout.click();
+  else if (k === 's'){ cfg.showSkeleton = !cfg.showSkeleton; dom.optSkel.checked = cfg.showSkeleton; }
+});
+
+/* Start immediately in interactive Demo mode with both shields spinning */
+syncLayoutBtn();
+syncDemoBtns();
+triggerB3(true);
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
